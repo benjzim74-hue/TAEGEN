@@ -2,8 +2,26 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { StudentProfile, TeacherInput, ActivityFormat } from "../types";
 
-// FUNDAMENTACIÓN CIENTÍFICA BASADA EN LA TESIS DOCTORAL (ZIMERMAN, 2025)
-export const TAEGEN_KNOWLEDGE_BASE = `
+// --- MEMORIA DE CORRECCIONES DEL AUTOR ---
+const CORRECTIONS_KEY = 'taegen_thesis_corrections';
+
+export const getStoredCorrections = (): string[] => {
+  try {
+    const saved = localStorage.getItem(CORRECTIONS_KEY);
+    return saved ? JSON.parse(saved) : [];
+  } catch (e) {
+    return [];
+  }
+};
+
+export const saveCorrection = (correction: string) => {
+  const current = getStoredCorrections();
+  const updated = [...current, correction];
+  localStorage.setItem(CORRECTIONS_KEY, JSON.stringify(updated));
+};
+
+// --- BASE DE CONOCIMIENTO DINÁMICA ---
+const BASE_KNOWLEDGE = `
   IDENTIDAD DEL SISTEMA:
   Eres el motor de inteligencia del modelo TAEGEN (Triada Educativa Aumentada con Inteligencia Artificial Generativa), basado en la Tesis Doctoral de Mgtr. Benjamín David Zimerman (Tech Universidad Tecnológica, 2026).
   
@@ -54,7 +72,31 @@ export const TAEGEN_KNOWLEDGE_BASE = `
   - Promueve el uso crítico de la IA: Pide al alumno que verifique la información (Alucinaciones).
 `;
 
+// Función para obtener la base de conocimiento actualizada con las correcciones del Profesor Zimerman
+export const getDynamicKnowledgeBase = () => {
+  const corrections = getStoredCorrections();
+  if (corrections.length === 0) return BASE_KNOWLEDGE;
+
+  return `${BASE_KNOWLEDGE}
+  
+  ================================================================================
+  ⚠️ ACTUALIZACIONES CRÍTICAS Y CORRECCIONES DEL AUTOR (PROF. LIC. ZIMERMAN) ⚠️
+  Las siguientes reglas TIENEN PRIORIDAD TOTAL sobre cualquier instrucción anterior. 
+  Si contradicen al texto base, obedece a estas correcciones, ya que provienen directamente del creador de la tesis:
+  
+  ${corrections.map((c, i) => `${i + 1}. ${c}`).join('\n')}
+  ================================================================================
+  `;
+};
+
+// Exportamos la constante para compatibilidad, pero internamente usamos la función dinámica
+export const TAEGEN_KNOWLEDGE_BASE = getDynamicKnowledgeBase();
+
 export const geminiService = {
+  // Exponemos las funciones de memoria para el Asistente de Voz
+  saveCorrection,
+  getDynamicKnowledgeBase,
+
   async generateAccessKey() {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     const response = await ai.models.generateContent({
@@ -75,7 +117,7 @@ export const geminiService = {
       contents: query,
       config: {
         tools: [{ googleSearch: {} }],
-        systemInstruction: `${TAEGEN_KNOWLEDGE_BASE}
+        systemInstruction: `${getDynamicKnowledgeBase()}
         ROL: Investigador Educativo Asistente.
         OBJETIVO: Buscar información actualizada para enriquecer el aprendizaje significativo.
         FORMATO: Resume la información de forma clara, citando fuentes, y conéctala con el contexto escolar.`
@@ -97,7 +139,7 @@ export const geminiService = {
       model: 'gemini-3-flash-preview',
       contents: `Historial de la entrevista: ${JSON.stringify(history)}. Genera la siguiente pregunta (solo la pregunta).`,
       config: {
-        systemInstruction: `${TAEGEN_KNOWLEDGE_BASE}
+        systemInstruction: `${getDynamicKnowledgeBase()}
         CONTEXTO: Entrevista diagnóstica del Perfil de Estudiante (Fase 1 Metodología).
         OBJETIVO: Descubrir motivadores intrínsecos, hobbies y conocimientos previos para anclaje (Ausubel).
         TONO: Amigable, curioso, no interrogatorio policial.
@@ -131,7 +173,7 @@ export const geminiService = {
       model: 'gemini-3-flash-preview',
       contents: prompt,
       config: {
-        systemInstruction: `${TAEGEN_KNOWLEDGE_BASE}
+        systemInstruction: `${getDynamicKnowledgeBase()}
         Devuelve ÚNICAMENTE un objeto JSON válido con esta estructura:
         {
           "title": "Título épico y motivador de la misión",
@@ -153,7 +195,7 @@ export const geminiService = {
       model: 'gemini-3-flash-preview',
       contents: `Datos crudos del reporte: ${JSON.stringify(reportData)}.`,
       config: {
-        systemInstruction: `${TAEGEN_KNOWLEDGE_BASE}
+        systemInstruction: `${getDynamicKnowledgeBase()}
         ROL: Analista de Datos Educativos de TAEGEN.
         TAREA: Redactar un Resumen Ejecutivo para el Director/Supervisor.
         ESTRUCTURA DEL EMAIL:

@@ -1,7 +1,7 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Course, TeacherInput, Activity, ActivityFormat, ActivityStatus, StudentProfile, StudentMapping } from '../types';
-import { geminiService, TAEGEN_KNOWLEDGE_BASE } from '../services/geminiService';
+import { geminiService } from '../services/geminiService';
 import VoiceAssistant from './VoiceAssistant';
 
 interface TeacherDashboardProps {
@@ -45,7 +45,22 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [isGenerating, setIsGenerating] = useState(false);
   const [tempActivities, setTempActivities] = useState<Activity[]>([]);
 
+  // Estados para Asistente y Seguridad Master
   const [showVoice, setShowVoice] = useState(false);
+  const [voiceInitMode, setVoiceInitMode] = useState<'STANDARD' | 'GOLDEN' | 'AUTH_REQUIRED'>('STANDARD');
+  
+  // Modal de Selección de Método de Ingreso Master
+  const [showMasterSelection, setShowMasterSelection] = useState(false);
+  const [showWrittenAuth, setShowWrittenAuth] = useState(false);
+  const [masterPassword, setMasterPassword] = useState('');
+  const [showPasswordChars, setShowPasswordChars] = useState(false);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (showWrittenAuth && passwordInputRef.current) {
+      setTimeout(() => passwordInputRef.current?.focus(), 100);
+    }
+  }, [showWrittenAuth]);
 
   const isProfileDeadlinePassed = useMemo(() => {
     if (!selectedCourse?.profileDeadlineDate || !selectedCourse?.profileDeadlineTime) return false;
@@ -53,10 +68,10 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     return new Date() > deadline;
   }, [selectedCourse]);
 
-  // Instrucción Dinámica para la IA basada en la Tesis TAEGEN
+  // Instrucción Dinámica para la IA basada en la Tesis TAEGEN (Incluye correcciones aprendidas)
   const currentSystemInstruction = useMemo(() => {
-    const baseInstruction = `
-      ${TAEGEN_KNOWLEDGE_BASE}
+    // Obtenemos la base dinámica que incluye las correcciones guardadas por el Prof. Zimerman
+    const baseInstruction = geminiService.getDynamicKnowledgeBase() + `
       ROL: Eres el Asistente Pedagógico Experto del modelo TAEGEN para DOCENTES.
       TU MISIÓN: Ayudar al docente a transitar de un modelo tradicional a uno mediado por IA, reduciendo su incertidumbre y carga operativa.
     `;
@@ -129,8 +144,6 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const generateStudentCode = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let result = 'TAE-';
-    for (let i = 4; i < 4; i++) { result += chars.charAt(Math.floor(Math.random() * chars.length)); }
-    // Corrección para generar 4 caracteres aleatorios después de TAE-
     for (let i = 0; i < 4; i++) { result += chars.charAt(Math.floor(Math.random() * chars.length)); }
     return result;
   };
@@ -240,21 +253,146 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     setView('MENU');
   };
 
+  // --- LÓGICA DE AUTENTICACIÓN MASTER ---
+  
+  const handleVerifyWrittenPassword = () => {
+    const validCodes = ['TDBDZ26', 'ETPF26']; // Aceptamos ambas por seguridad
+    if (validCodes.includes(masterPassword.trim().toUpperCase())) {
+      setShowWrittenAuth(false);
+      setMasterPassword('');
+      setVoiceInitMode('GOLDEN');
+      setShowVoice(true);
+    } else {
+      alert("CLAVE ESCRITA INCORRECTA.");
+    }
+  };
+
+  const handleSelectOralAuth = () => {
+    setShowMasterSelection(false);
+    setVoiceInitMode('AUTH_REQUIRED'); // Activa modo "Escuchar clave verbal"
+    setShowVoice(true);
+  };
+
   return (
     <div className="space-y-6 animate-fade-in bg-white max-w-6xl mx-auto pb-20 px-4 min-h-screen">
-      {/* Botón Flotante de Ayuda IA */}
-      <button
-        onClick={() => setShowVoice(true)}
-        className="fixed bottom-6 right-6 z-[100] bg-indigo-600 text-white p-5 rounded-full border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] hover:scale-110 hover:-translate-y-1 hover:shadow-[8px_8px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-none transition-all group"
-        aria-label="Asistente de Orientación IA"
-      >
-        <span className="text-3xl block group-hover:rotate-12 transition-transform">🤖</span>
-        <span className="absolute right-full mr-4 top-1/2 -translate-y-1/2 bg-black text-white text-xs font-black uppercase px-3 py-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
-           ¿Qué hago aquí?
-        </span>
-      </button>
+      
+      {/* Botones Flotantes de Asistencia IA */}
+      
+      {/* Botón Standard (IZQUIERDA - AZUL) */}
+      <div className="fixed bottom-6 left-6 z-[100] flex flex-col items-center gap-2">
+        <button
+          onClick={() => {
+            setVoiceInitMode('STANDARD');
+            setShowVoice(true);
+          }}
+          className="bg-indigo-600 text-white p-5 rounded-full border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] hover:scale-110 hover:-translate-y-1 hover:shadow-[8px_8px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-none transition-all group relative"
+          aria-label="Asistente de Orientación IA"
+        >
+          <span className="text-3xl block group-hover:rotate-12 transition-transform">🤖</span>
+        </button>
+        <div className="bg-white border-2 border-black px-3 py-1 rounded-xl shadow-[3px_3px_0px_rgba(0,0,0,1)]">
+            <span className="text-[10px] font-black uppercase tracking-tight">¿En qué puedo ayudarte?</span>
+        </div>
+      </div>
 
-      {showVoice && <VoiceAssistant onClose={() => setShowVoice(false)} systemInstruction={currentSystemInstruction} />}
+      {/* Botón Dorado Master (DERECHA - 50% MÁS PEQUEÑO) */}
+      <div className="fixed bottom-6 right-6 z-[100]">
+        <button
+          onClick={() => setShowMasterSelection(true)}
+          className="bg-[#D4AF37] text-black p-2 rounded-full border-4 border-black shadow-[3px_3px_0px_rgba(0,0,0,1)] hover:scale-110 hover:-translate-y-1 hover:shadow-[5px_5px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-none transition-all group relative"
+          aria-label="Asistente Master"
+        >
+          <span className="text-lg block group-hover:rotate-12 transition-transform">🤖</span>
+          <span className="absolute right-full mr-4 top-1/2 -translate-y-1/2 bg-black text-[#D4AF37] text-[9px] font-black uppercase px-2 py-1 rounded border border-[#D4AF37] opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
+              Master
+          </span>
+        </button>
+      </div>
+
+      {/* Modal 1: Selección de Método de Ingreso */}
+      {showMasterSelection && (
+        <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+           <div className="bg-white p-8 rounded-[40px] border-8 border-black shadow-[20px_20px_0px_rgba(0,0,0,1)] max-w-md w-full text-center space-y-6">
+              <div className="flex justify-center mb-2">
+                 <div className="w-20 h-20 bg-[#D4AF37] rounded-full border-4 border-black flex items-center justify-center text-4xl shadow-[4px_4px_0px_rgba(0,0,0,1)]">
+                    🤖
+                 </div>
+              </div>
+              <div>
+                <h3 className="text-3xl font-black uppercase italic tracking-tighter">ASISTENTE TAEGEN</h3>
+                <p className="text-sm font-bold text-slate-500 uppercase mt-2">¿Cómo deseas ingresar al Modo Master?</p>
+              </div>
+              
+              <div className="grid grid-cols-2 gap-4">
+                 <button 
+                   onClick={() => {
+                     setShowMasterSelection(false);
+                     setShowWrittenAuth(true);
+                   }}
+                   className="bg-slate-100 hover:bg-slate-200 border-4 border-black p-6 rounded-3xl flex flex-col items-center gap-2 transition-all active:scale-95"
+                 >
+                    <span className="text-3xl">📝</span>
+                    <span className="font-black uppercase text-xs">ESCRITA</span>
+                 </button>
+                 <button 
+                   onClick={handleSelectOralAuth}
+                   className="bg-yellow-100 hover:bg-yellow-200 border-4 border-black p-6 rounded-3xl flex flex-col items-center gap-2 transition-all active:scale-95"
+                 >
+                    <span className="text-3xl">🎙️</span>
+                    <span className="font-black uppercase text-xs">ORAL</span>
+                 </button>
+              </div>
+              
+              <button onClick={() => setShowMasterSelection(false)} className="text-xs font-black uppercase underline text-slate-400 hover:text-red-500">
+                Cancelar
+              </button>
+           </div>
+        </div>
+      )}
+
+      {/* Modal 2: Ingreso Escrito (MEJORADO) */}
+      {showWrittenAuth && (
+        <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+          <div className="bg-yellow-400 p-8 rounded-[30px] border-8 border-black shadow-[15px_15px_0px_rgba(0,0,0,1)] max-w-sm w-full space-y-6">
+             <div className="text-center">
+               <h3 className="text-2xl font-black uppercase italic tracking-tighter">CLAVE ESCRITA</h3>
+               <p className="text-xs font-bold uppercase tracking-widest mt-2">Solo Organizadores</p>
+             </div>
+             
+             <div className="relative">
+               <input 
+                 ref={passwordInputRef}
+                 type={showPasswordChars ? "text" : "password"}
+                 placeholder="CLAVE MASTER" 
+                 className="w-full bg-white text-black border-4 border-black p-4 rounded-2xl text-center font-black uppercase tracking-widest text-xl pr-12 focus:outline-none focus:ring-4 focus:ring-black/20"
+                 value={masterPassword}
+                 onChange={e => setMasterPassword(e.target.value.toUpperCase())}
+                 onKeyDown={e => e.key === 'Enter' && handleVerifyWrittenPassword()}
+               />
+               <button 
+                 onClick={() => setShowPasswordChars(!showPasswordChars)}
+                 className="absolute right-4 top-1/2 -translate-y-1/2 text-2xl opacity-50 hover:opacity-100"
+                 tabIndex={-1}
+               >
+                 {showPasswordChars ? "🙉" : "👁️"}
+               </button>
+             </div>
+
+             <div className="flex gap-2">
+                <button onClick={() => setShowWrittenAuth(false)} className="flex-1 bg-white border-4 border-black py-3 rounded-xl font-black uppercase text-xs hover:bg-slate-100">Cancelar</button>
+                <button onClick={handleVerifyWrittenPassword} className="flex-1 bg-black text-white border-4 border-black py-3 rounded-xl font-black uppercase text-xs hover:bg-slate-800">ENTRAR</button>
+             </div>
+          </div>
+        </div>
+      )}
+
+      {showVoice && (
+        <VoiceAssistant 
+          onClose={() => setShowVoice(false)} 
+          systemInstruction={currentSystemInstruction}
+          initialMode={voiceInitMode}
+        />
+      )}
       
       {/* Resto del contenido según la vista */}
       {view === 'MENU' && (
