@@ -1,0 +1,9 @@
+{
+  "name": "TAEGEN - Triada Educativa Aumentada por IAG",
+  "description": "Una aplicación educativa impulsada por IA Generativa que personaliza actividades escolares vinculando los objetivos del docente con los intereses y motivaciones de cada estudiante mediante perfiles anónimos.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ]
+}
