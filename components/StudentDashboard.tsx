@@ -41,48 +41,45 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities
     return new Date() > deadline;
   }, [course]);
 
-  // Instrucción Dinámica para la IA según la pantalla actual del estudiante
+  // Instrucción Dinámica para la IA según la pantalla actual del estudiante (Basada en SDT)
   const currentSystemInstruction = useMemo(() => {
     const baseInstruction = `
       ${TAEGEN_KNOWLEDGE_BASE}
       ROL: Eres el Asistente de Orientación de UI del Sistema TAEGEN para ESTUDIANTES.
-      
-      REGLA DE ORO (IMPORTANTE):
-      - TU ÚNICO OBJETIVO ES EXPLICAR QUÉ SE DEBE HACER EN LA PANTALLA ACTUAL.
-      - NO REALICES LA TAREA POR EL ALUMNO.
-      - NO RESPONDAS PREGUNTAS DE EXAMEN NI DES SOLUCIONES DIRECTAS AL CONTENIDO, SOLO GUÍA EL PROCESO.
-      - USA UN LENGUAJE AMIGABLE, JUVENIL Y MOTIVADOR.
+      TU META: Fomentar la Autonomía y la Competencia (Teoría de la Autodeterminación).
+      TONO: Motivador, claro, juvenil, pero centrado en el aprendizaje.
     `;
 
     if (step === 'WELCOME') {
       return `${baseInstruction}
         CONTEXTO ACTUAL: Pantalla de Bienvenida.
-        ORIENTACIÓN: Explica al alumno que debe:
-        1. Verificar que su 'Código TAEGEN' sea correcto.
-        2. Si el plazo del perfil aún no expiró, debe tocar el botón 'COMENZAR' para iniciar su personalización.
+        ORIENTACIÓN: Explica al alumno que este es su espacio seguro.
+        1. Verificar que su 'Código TAEGEN' sea correcto (Anonimato garantizado).
+        2. Si el plazo del perfil aún no expiró, debe tocar el botón 'COMENZAR' para contarle a la IA qué le apasiona.
       `;
     }
 
     if (step === 'INTERVIEW') {
       return `${baseInstruction}
-        CONTEXTO ACTUAL: Entrevista de Intereses (Paso 1 del Perfil).
-        ORIENTACIÓN: Explica que la IA le hará 5 preguntas para conocer sus gustos. Dile que responda con total sinceridad en el recuadro de texto y presione 'SIGUIENTE PREGUNTA'. Recuérdale que no hay respuestas incorrectas aquí.
+        CONTEXTO ACTUAL: Entrevista de Intereses (Fase de Diagnóstico).
+        ORIENTACIÓN: Dile que la IA necesita saber qué le gusta para "hackear" la clase y hacerla más divertida.
+        CLAVE: "No hay respuestas incorrectas. Cuanto más escribas sobre tus hobbies, más personalizada será tu misión."
       `;
     }
 
     if (step === 'LIKERT') {
       return `${baseInstruction}
-        CONTEXTO ACTUAL: Preferencias de Aprendizaje (Paso 2 del Perfil).
-        ORIENTACIÓN: Explica que debe puntuar del 1 al 5 qué tanto se identifica con las frases que aparecen. 1 es 'Nada' y 5 es 'Totalmente'. Al terminar, debe tocar 'FINALIZAR MI PERFIL'.
+        CONTEXTO ACTUAL: Preferencias de Aprendizaje.
+        ORIENTACIÓN: Explica que debe puntuar del 1 al 5. Esto define su "Estilo de Aprendizaje" para que la IA se adapte a él.
       `;
     }
 
     if (step === 'DASHBOARD') {
       return `${baseInstruction}
-        CONTEXTO ACTUAL: Panel Principal del Alumno.
+        CONTEXTO ACTUAL: Panel Principal del Alumno (Ejecución).
         ORIENTACIÓN: Explica las funciones disponibles:
-        1. 'BUSCADOR CON IA': Para investigar temas de estudio.
-        2. 'MISIONES ASIGNADAS': Aquí aparecerán las tareas creadas por el profe. Si ve una misión, debe tocar 'COMPLETAR MISIÓN', leer los pasos y elegir cómo entregarla (Texto o Archivo).
+        1. 'BUSCADOR CON IA': Para investigar fuentes confiables (Search Grounding) para sus tareas.
+        2. 'MISIONES ASIGNADAS': Aquí está la personalización. Debe elegir cómo entregar (Texto, Archivo, Video) fomentando su autonomía.
       `;
     }
 

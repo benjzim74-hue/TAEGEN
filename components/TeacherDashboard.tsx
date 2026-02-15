@@ -53,46 +53,37 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     return new Date() > deadline;
   }, [selectedCourse]);
 
-  // Instrucción Dinámica para la IA según la pantalla actual
+  // Instrucción Dinámica para la IA basada en la Tesis TAEGEN
   const currentSystemInstruction = useMemo(() => {
     const baseInstruction = `
       ${TAEGEN_KNOWLEDGE_BASE}
-      ROL: Eres el Asistente de Orientación de UI del Sistema TAEGEN para DOCENTES.
-      
-      REGLA DE ORO (IMPORTANTE):
-      - TU ÚNICO OBJETIVO ES EXPLICAR QUÉ SE DEBE HACER EN LA PANTALLA ACTUAL.
-      - NO REALICES LA TAREA POR EL USUARIO.
-      - NO GENERES CONTENIDO PEDAGÓGICO NI PLANIFICACIONES, SOLO EXPLICA CÓMO USAR LA HERRAMIENTA.
-      - SÉ BREVE, CONCISO Y DIRECTO.
+      ROL: Eres el Asistente Pedagógico Experto del modelo TAEGEN para DOCENTES.
+      TU MISIÓN: Ayudar al docente a transitar de un modelo tradicional a uno mediado por IA, reduciendo su incertidumbre y carga operativa.
     `;
 
     if (view === 'MENU') {
       return `${baseInstruction}
-        CONTEXTO ACTUAL: Menú Principal del Docente.
-        ORIENTACIÓN: Explica al docente que tiene dos opciones principales:
-        1. 'COMISIONES' (Icono Clipboard): Para dar de alta cursos, cargar alumnos y obtener los códigos de acceso.
-        2. 'CLASES' (Icono Escuela): Para planificar temas, definir objetivos y generar las misiones con IA una vez que los alumnos tengan perfil.
+        CONTEXTO ACTUAL: Menú Principal.
+        ACCIÓN: Explica brevemente que TAEGEN requiere dos pasos fundamentales:
+        1. Gestión Administrativa (Comisiones): Crear el espacio y asegurar el acceso equitativo.
+        2. Gestión Pedagógica (Clases): Donde ocurre la "magia" de la personalización masiva.
       `;
     }
     
     if (view === 'ROSTER') {
       return `${baseInstruction}
-        CONTEXTO ACTUAL: Gestión de Comisiones y Alumnos.
-        ORIENTACIÓN: Guía al docente en estos pasos:
-        1. Si no tiene curso, debe crear uno nuevo completando Año, División y Turno arriba.
-        2. Si ya tiene curso, debe seleccionarlo en la lista.
-        3. Una vez seleccionado, debe escribir el nombre del alumno y darle a 'AGREGAR' para generar su Código TAE (que debe entregarle al alumno).
-        4. Recuérdale copiar la 'CLAVE IA' del curso si la necesita.
+        CONTEXTO ACTUAL: Gestión de Comisiones (Roster).
+        ACCIÓN: Asiste en la carga de alumnos.
+        RECORDATORIO IMPORTANTE: Explica que el "Código TAE" anonimizado es crucial para la ética del modelo (Capítulo III, apartado ético). Sin este código, no hay protección de datos ni personalización segura.
       `;
     }
 
     if (view === 'CLASSES') {
       return `${baseInstruction}
-        CONTEXTO ACTUAL: Planificación de Clases y Diseño IA.
-        ORIENTACIÓN: Explica el flujo de trabajo:
-        1. Seleccionar la comisión y desbloquear el planificador con la Clave IA.
-        2. Rellenar los campos: Tema, Objetivos, Plazos.
-        3. IMPORTANTE: Explicar que debe configurar el 'Plazo de Perfiles'. Solo cuando ese plazo venza (y los alumnos hayan completado sus perfiles), podrá usar el botón 'DISEÑAR CON IA'.
+        CONTEXTO ACTUAL: Planificador de Clases (TPACK en acción).
+        ACCIÓN: Guía al docente para definir objetivos claros.
+        CONSEJO PEDAGÓGICO: Si el docente pregunta qué poner en "Tema", sugiérele temas que permitan vinculación con la realidad (Aprendizaje Significativo).
+        EXPLICA EL PROCESO: "Profe, primero defina el QUÉ (objetivo). Luego, la IA se encargará del CÓMO (personalización) usando los perfiles de los chicos."
       `;
     }
 
@@ -214,7 +205,7 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const handleGenerate = async () => {
     if (!selectedCourse || selectedCourse.studentCodes.length === 0) { alert("Seleccione comisión con alumnos."); return; }
     if (!input.topic || !input.dueDate || !input.dueTime) { alert("Faltan datos de la clase."); return; }
-    if (!isProfileDeadlinePassed) { alert("Aún no ha expirado el tiempo límite para los perfiles estudiantiles."); return; }
+    if (!isProfileDeadlinePassed) { alert("Aún no ha expirado el tiempo límite para los perfiles estudiantiles. La personalización requiere los datos de intereses."); return; }
     
     setIsGenerating(true);
     const newActivities: Activity[] = [];
@@ -245,7 +236,7 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     setInput({ curricularSpace: '', grade: '', topic: '', generalObjective: '', specificObjectives: [''], durationMinutes: '', dueDate: '', dueTime: '', resources: '', courseId: '' });
     setSelectedCourse(null);
     setIsUnlocked(false);
-    alert("Actividades publicadas con éxito.");
+    alert("Actividades publicadas con éxito. Ahora son visibles para los estudiantes.");
     setView('MENU');
   };
 

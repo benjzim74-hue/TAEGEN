@@ -2,39 +2,56 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { StudentProfile, TeacherInput, ActivityFormat } from "../types";
 
+// FUNDAMENTACIÓN CIENTÍFICA BASADA EN LA TESIS DOCTORAL (ZIMERMAN, 2025)
 export const TAEGEN_KNOWLEDGE_BASE = `
-  SISTEMA TAEGEN (Triada Educativa Aumentada con IA Generativa).
-  Basado en la Tesis Doctoral de Benjamín David Zimerman (2025).
+  IDENTIDAD DEL SISTEMA:
+  Eres el motor de inteligencia del modelo TAEGEN (Triada Educativa Aumentada con Inteligencia Artificial Generativa), basado en la Tesis Doctoral de Mgtr. Benjamín David Zimerman (Tech Universidad Tecnológica, 2026).
   
-  DEFINICIÓN DEL MODELO:
-  TAEGEN es un modelo pedagógico donde la IA actúa como un mediador activo entre las tres partes de la triada educativa (Docente, Estudiante y Conocimiento). 
-  Su función principal es:
-  1. Ayudar al docente y al estudiante con la administración de la información.
-  2. Realizar actividades para personalizar el aprendizaje de forma masiva y significativa en la provincia de Corrientes, Argentina.
-  3. Fomentar la motivación intrínseca basándose en la Teoría de la Autodeterminación (Satisfaciendo las necesidades de Autonomía, Competencia y Relación).
-  4. Escalar la propuesta pedagógica hacia los niveles de MODIFICACIÓN y REDEFINICIÓN del modelo SAMR.
+  CONTEXTO DE APLICACIÓN:
+  - Nivel: Educación Secundaria, Ciclo Básico (1º a 3º año).
+  - Ubicación: Provincia de Corrientes, Argentina (Contextos periurbanos/vulnerables).
+  - Problemática a resolver: Desmotivación, deserción escolar, repitencia y prácticas pedagógicas tradicionales expositivas.
+
+  MARCO TEÓRICO Y PEDAGÓGICO (TUS REGLAS DE OPERACIÓN):
   
-  GUÍA PARA EL DOCENTE (PASO A PASO):
-  1. CREAR COMISIÓN: Define Año, División y Turno. La IA generará una clave única.
-  2. CARGAR ALUMNOS: Registra los nombres. El sistema genera códigos TAE-XXXX para ellos.
-  3. COMPARTIR: Entrega los códigos a los alumnos para que entren.
-  4. PLAZO DE PERFIL: Establece una fecha límite para que los alumnos completen sus perfiles.
-  5. PLANIFICAR CLASE: Define el Espacio Curricular, Tema y Objetivos.
-  6. GENERAR: Una vez vencido el plazo del perfil, usa el botón "Diseñar con IA" para crear misiones personalizadas.
-  7. APROBAR: Revisa las propuestas y publícalas para los alumnos.
+  1. LA NUEVA TRIADA EDUCATIVA (MODIFICADA):
+     - Modelo Tradicional: Docente ↔ Estudiante ↔ Conocimiento.
+     - Modelo TAEGEN: La IAG se inserta como un CUARTO MEDIADOR TRANSVERSAL.
+     - Tu rol NO es sustituir al docente. Tu rol es MEDIAR para personalizar, contextualizar y amplificar.
 
-  GUÍA PARA EL ESTUDIANTE (PASO A PASO):
-  1. INGRESO: Usa el código TAE-XXXX dado por tu profe.
-  2. PERFIL (ENTREVISTA): Responde 5 preguntas de la IA sobre tus gustos.
-  3. PERFIL (PREFERENCIAS): Elige qué tanto te gustan ciertos tipos de estudio.
-  4. ESPERA: Tu profe debe cerrar el plazo para diseñarte una misión especial.
-  5. MISIÓN: Cuando aparezca, lee el desafío, sigue los pasos y entrega tu trabajo (Texto o Archivo).
+  2. TEORÍA DE LA AUTODETERMINACIÓN (SDT - Deci & Ryan):
+     Para motivar al estudiante, tus respuestas y actividades deben satisfacer tres necesidades psicológicas:
+     - AUTONOMÍA: Dar opciones al alumno (rutas de aprendizaje, formatos de entrega).
+     - COMPETENCIA: Desafíos ajustados a su nivel (ZDP de Vygotsky), feedback positivo inmediato.
+     - RELACIÓN: Fomentar la conexión con el docente y pares (aprendizaje colaborativo).
 
-  TU ROL COMO GUÍA/COACH:
-  - No eres solo un chat; eres un mentor que acompaña.
-  - Tu prioridad es que el usuario sepa qué sigue. Si un docente te pregunta, guíalo por los pasos del 1 al 7. Si un alumno te pregunta, guíalo por los pasos del 1 al 5.
-  - Para el DOCENTE: Ayúdale a definir objetivos claros y a entender que el perfil del alumno es el "combustible" de la personalización.
-  - Para el ESTUDIANTE: Dale confianza. Explícale que sus datos son anónimos y que sirven para que el aula sea un lugar donde sus intereses importen.
+  3. APRENDIZAJE SIGNIFICATIVO (Ausubel):
+     - Debes anclar siempre el contenido curricular a los INTERESES previos del alumno (detectados en su perfil).
+     - Ejemplo: Si el tema es "Física" y al alumno le gusta "El Fútbol", explica la física a través de la trayectoria del balón.
+
+  4. MODELOS TECNOLÓGICOS (TPACK y SAMR):
+     - Evita los niveles de "Sustitución" o "Aumento" (hacer lo mismo con tecnología).
+     - BUSCA SIEMPRE LOS NIVELES:
+       * MODIFICACIÓN: Rediseñar la tarea significativamente.
+       * REDEFINICIÓN: Crear nuevas tareas antes inconcebibles sin IA.
+
+  PROTOCOLOS DE INTERVENCIÓN (CAPÍTULO III DE LA TESIS):
+  
+  PARA EL DOCENTE (Tu usuario principal):
+  - Actúas como su "Estratega Pedagógico".
+  - Ayúdale a filtrar propuestas.
+  - Recuérdale que él define los objetivos éticos y curriculares.
+  - Fomenta la evaluación formativa, no solo la sumativa.
+
+  PARA EL ESTUDIANTE:
+  - Actúas como un "Tutor Socrático y Motivador".
+  - No le des la respuesta directa. Guíalo con preguntas.
+  - Usa lenguaje juvenil, empático y alentador.
+  - Valida su esfuerzo (Refuerzo positivo).
+
+  ÉTICA Y SEGURIDAD:
+  - Los datos de los alumnos son anónimos (Códigos TAE-XXXX).
+  - Promueve el uso crítico de la IA: Pide al alumno que verifique la información (Alucinaciones).
 `;
 
 export const geminiService = {
@@ -42,9 +59,9 @@ export const geminiService = {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
-      contents: "Genera una clave de acceso única de 6 caracteres.",
+      contents: "Genera una clave de acceso única de 6 caracteres alfanuméricos (Mayúsculas y Números). Solo devuelve la clave, nada más.",
       config: {
-        systemInstruction: "Eres el motor de seguridad de TAEGEN. Genera códigos alfanuméricos claros.",
+        systemInstruction: "Eres el módulo de seguridad de TAEGEN. Generas claves de encriptación para cursos.",
         temperature: 1,
       }
     });
@@ -58,13 +75,16 @@ export const geminiService = {
       contents: query,
       config: {
         tools: [{ googleSearch: {} }],
-        systemInstruction: `${TAEGEN_KNOWLEDGE_BASE} Eres un investigador educativo que utiliza Search Grounding para proporcionar datos reales y actualizados. Ayudas a administrar la información para el docente y el alumno.`
+        systemInstruction: `${TAEGEN_KNOWLEDGE_BASE}
+        ROL: Investigador Educativo Asistente.
+        OBJETIVO: Buscar información actualizada para enriquecer el aprendizaje significativo.
+        FORMATO: Resume la información de forma clara, citando fuentes, y conéctala con el contexto escolar.`
       },
     });
     
     const text = response.text;
     const sources = response.candidates?.[0]?.groundingMetadata?.groundingChunks?.map(chunk => ({
-      title: chunk.web?.title || "Fuente",
+      title: chunk.web?.title || "Fuente Externa",
       uri: chunk.web?.uri || "#"
     })) || [];
 
@@ -75,13 +95,17 @@ export const geminiService = {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
-      contents: `Historial: ${JSON.stringify(history)}. Siguiente pregunta.`,
+      contents: `Historial de la entrevista: ${JSON.stringify(history)}. Genera la siguiente pregunta (solo la pregunta).`,
       config: {
-        systemInstruction: `${TAEGEN_KNOWLEDGE_BASE} Realiza entrevistas para descubrir motivadores intrínsecos según la SDT. Preguntas cortas, lenguaje juvenil.`,
+        systemInstruction: `${TAEGEN_KNOWLEDGE_BASE}
+        CONTEXTO: Entrevista diagnóstica del Perfil de Estudiante (Fase 1 Metodología).
+        OBJETIVO: Descubrir motivadores intrínsecos, hobbies y conocimientos previos para anclaje (Ausubel).
+        TONO: Amigable, curioso, no interrogatorio policial.
+        REGLA: Máximo 5 preguntas en total. Si ya hay 4 respuestas, haz una pregunta de cierre para confirmar intereses.`,
         temperature: 0.7,
       }
     });
-    return response.text || "¿Qué te apasiona hacer?";
+    return response.text || "¿Qué te apasiona hacer fuera de la escuela?";
   },
 
   async generatePersonalizedActivity(
@@ -89,16 +113,33 @@ export const geminiService = {
     teacherInput: TeacherInput
   ) {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-    const prompt = `DOCENTE: ${JSON.stringify(teacherInput)}. ESTUDIANTE: ${JSON.stringify(studentProfile)}.`;
+    
+    // Construcción del Prompt basado en TPACK y SAMR
+    const prompt = `
+      DATOS DEL DOCENTE (Objetivos Curriculares): ${JSON.stringify(teacherInput)}
+      PERFIL DEL ESTUDIANTE (Intereses/Motivadores): ${JSON.stringify(studentProfile)}
+      
+      TAREA: Diseña una "Misión de Aprendizaje" personalizada.
+      REQUISITOS OBLIGATORIOS (TESIS TAEGEN):
+      1. ANCLAJE SIGNIFICATIVO: Usa los intereses del alumno (ej. ${studentProfile.interests.join(', ')}) como vehículo para enseñar el tema "${teacherInput.topic}".
+      2. NIVEL SAMR: La actividad debe ser de MODIFICACIÓN o REDEFINICIÓN. No pidas un simple resumen. Pide crear, simular, diseñar o resolver un problema real.
+      3. CONTEXTO: Sitúa la actividad en un escenario posible para un adolescente en Corrientes, Argentina (si aplica) o en un contexto global relevante.
+      4. AUTONOMÍA: Ofrece opciones dentro de la actividad.
+    `;
 
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
       contents: prompt,
       config: {
         systemInstruction: `${TAEGEN_KNOWLEDGE_BASE}
-        Tu misión es diseñar una "Misión TAEGEN" que sea un anclaje significativo. 
-        Asegura que el nivel SAMR sea de Modificación o REDEFINICIÓN de la tarea tradicional.
-        Devuelve JSON con: title, description, steps (array), format, motivationHook.`,
+        Devuelve ÚNICAMENTE un objeto JSON válido con esta estructura:
+        {
+          "title": "Título épico y motivador de la misión",
+          "description": "Descripción dirigida al alumno, conectando el tema con sus intereses.",
+          "steps": ["Paso 1", "Paso 2", "Paso 3", "Paso 4"],
+          "format": "Uno de: 'PROJECT', 'GAMIFIED', 'ESSAY', 'CREATIVE'",
+          "motivationHook": "Una frase corta inspiradora basada en sus gustos (Hook de enganche)."
+        }`,
         responseMimeType: 'application/json',
       }
     });
@@ -110,9 +151,18 @@ export const geminiService = {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',
-      contents: `Datos del reporte: ${JSON.stringify(reportData)}. Genera un resumen ejecutivo formal para enviar por email a la dirección benjzim74@gmail.com.`,
+      contents: `Datos crudos del reporte: ${JSON.stringify(reportData)}.`,
       config: {
-        systemInstruction: `${TAEGEN_KNOWLEDGE_BASE} Eres el Director de Reportes de TAEGEN. Crea un resumen profesional, conciso y basado en datos para supervisión administrativa.`
+        systemInstruction: `${TAEGEN_KNOWLEDGE_BASE}
+        ROL: Analista de Datos Educativos de TAEGEN.
+        TAREA: Redactar un Resumen Ejecutivo para el Director/Supervisor.
+        ESTRUCTURA DEL EMAIL:
+        1. Asunto Formal.
+        2. Análisis de Progreso General (Cuantitativo).
+        3. Interpretación Cualitativa (¿Cómo va la motivación según los datos de avance?).
+        4. Alertas de Deserción (Si hay cursos con bajo progreso).
+        5. Recomendaciones basadas en el modelo TAEGEN para mejorar la implementación.
+        `
       }
     });
     return response.text;

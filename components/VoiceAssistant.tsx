@@ -21,11 +21,18 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
   const [currentUserText, setCurrentUserText] = useState("");
   const [isClosing, setIsClosing] = useState(false);
   
+  // Estados para el Modo Organizador
+  const [isOrganizerAuthPending, setIsOrganizerAuthPending] = useState(false);
+  const [isOrganizerMode, setIsOrganizerMode] = useState(false);
+  
   const audioContextRef = useRef<AudioContext | null>(null);
   const outputAudioContextRef = useRef<AudioContext | null>(null);
   const nextStartTimeRef = useRef<number>(0);
   const sourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const sessionRef = useRef<any>(null);
+
+  // Refs para control de comandos de voz (evitar re-renders y cierres obsoletos en el bucle de mensajes)
+  const organizerStateRef = useRef({ pending: false, active: false });
 
   function encode(bytes: Uint8Array) {
     let binary = '';
@@ -99,10 +106,46 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
             scriptProcessor.connect(audioContextRef.current!.destination);
           },
           onmessage: async (message: LiveServerMessage) => {
+            let incomingUserText = "";
+
             if (message.serverContent?.outputTranscription) {
               setCurrentModelText(prev => prev + message.serverContent!.outputTranscription!.text);
             } else if (message.serverContent?.inputTranscription) {
-              setCurrentUserText(prev => prev + message.serverContent!.inputTranscription!.text);
+              incomingUserText = message.serverContent!.inputTranscription!.text;
+              setCurrentUserText(prev => prev + incomingUserText);
+              
+              // --- LÓGICA DE COMANDOS DE VOZ EN TIEMPO REAL ---
+              const fullText = (currentUserText + incomingUserText).toLowerCase();
+              
+              // 1. Detectar "SOY EL ORGANIZADOR" (Si no está activo ni pendiente)
+              if (!organizerStateRef.current.active && !organizerStateRef.current.pending) {
+                  // Buscamos variaciones por si la transcripción no es perfecta
+                  if (fullText.includes("soy el organizador") || fullText.includes("soy organizador")) {
+                      organizerStateRef.current.pending = true;
+                      setIsOrganizerAuthPending(true);
+                      
+                      // Inyección de Prompt Oculto: Detener y pedir clave
+                      sessionPromise.then(session => session.sendRealtimeInput({
+                          content: [{ role: 'user', parts: [{ text: "SISTEMA: COMANDO DE PRIORIDAD DETECTADO: 'SOY EL ORGANIZADOR'. 1. Interrumpe tu discurso inmediatamente. 2. Haz una PAUSA de silencio de 3 segundos exactos. 3. Luego pregunta: '¿Cuál es la clave?'." }] }]
+                      }));
+                  }
+              }
+
+              // 2. Detectar Clave "COCODRILO" (Solo si está pendiente)
+              if (organizerStateRef.current.pending) {
+                  if (fullText.includes("cocodrilo")) {
+                      organizerStateRef.current.pending = false;
+                      organizerStateRef.current.active = true;
+                      setIsOrganizerAuthPending(false);
+                      setIsOrganizerMode(true);
+                      
+                      // Inyección de Prompt Oculto: Activar Modo Aprendizaje
+                      sessionPromise.then(session => session.sendRealtimeInput({
+                          content: [{ role: 'user', parts: [{ text: "SISTEMA: CLAVE 'COCODRILO' VERIFICADA. Acceso de Organizador concedido. CAMBIO DE MODO: Has entrado en 'Modo de Aprendizaje y Ajuste'. A partir de este momento, escucha atentamente las instrucciones del Organizador sobre cómo debes mejorar, responder o cambiar tu estilo. Adopta sus sugerencias de inmediato. Confirma que estás listo para ser configurado." }] }]
+                      }));
+                  }
+              }
+              // ------------------------------------------------
             }
 
             if (message.serverContent?.turnComplete) {
@@ -189,12 +232,10 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
     setIsClosing(true);
     try {
       if (sessionRef.current) {
-        // Solicitamos a la IA que se despida usando inyección de texto
         await (sessionRef.current as any).sendRealtimeInput({
           content: [{ role: 'user', parts: [{ text: "Despídete diciendo amablemente 'Hasta luego'." }] }]
         });
         
-        // Esperamos 2.5 segundos para que llegue el audio de despedida y se reproduzca
         setTimeout(() => {
           onClose();
         }, 2500);
@@ -208,16 +249,26 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
   };
 
   return (
-    <div className="fixed inset-0 z-[300] bg-black/90 backdrop-blur-xl flex flex-col p-6 animate-slide-up overflow-hidden">
-      <div className="flex justify-between items-center mb-10">
+    <div className={`fixed inset-0 z-[300] bg-black/90 backdrop-blur-xl flex flex-col p-6 animate-slide-up overflow-hidden transition-all duration-700 ${isOrganizerMode ? 'border-8 border-yellow-500' : ''}`}>
+      
+      {/* Indicador de Modo Organizador */}
+      {isOrganizerMode && (
+        <div className="absolute top-0 left-0 w-full bg-yellow-500 text-black text-center py-1 font-black text-xs uppercase tracking-[0.5em] animate-pulse z-50">
+          ⚠️ MODO ORGANIZADOR: ESCUCHANDO CORRECCIONES ⚠️
+        </div>
+      )}
+
+      <div className="flex justify-between items-center mb-10 mt-6">
         <div className="flex items-center gap-4">
           <div className={`w-4 h-4 rounded-full ${isActive ? 'bg-red-500 animate-pulse' : 'bg-slate-600'}`}></div>
-          <h2 className="text-white font-black uppercase italic tracking-tighter text-2xl">ASISTENTE DE VOZ IA</h2>
+          <h2 className={`font-black uppercase italic tracking-tighter text-2xl ${isOrganizerMode ? 'text-yellow-400' : 'text-white'}`}>
+            {isOrganizerMode ? 'SISTEMA DE CONTROL' : 'ASISTENTE DE VOZ IA'}
+          </h2>
         </div>
         <button 
           onClick={handleExit} 
           disabled={isClosing}
-          className="bg-white text-black font-black px-6 py-3 rounded-2xl border-4 border-black shadow-[4px_4px_0px_rgba(255,255,255,0.2)] active:translate-y-1 transition-all disabled:opacity-50 disabled:bg-slate-300"
+          className={`font-black px-6 py-3 rounded-2xl border-4 shadow-[4px_4px_0px_rgba(255,255,255,0.2)] active:translate-y-1 transition-all disabled:opacity-50 disabled:bg-slate-300 ${isOrganizerMode ? 'bg-yellow-400 text-black border-black' : 'bg-white text-black border-black'}`}
         >
           {isClosing ? "CERRANDO..." : "SALIR DE LA IA"}
         </button>
@@ -225,11 +276,11 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
 
       <div className="flex-1 flex flex-col justify-center items-center text-center space-y-12 relative">
         <div className="relative z-10">
-          <div className={`w-48 h-48 rounded-full border-8 border-white/20 flex items-center justify-center transition-all duration-500 ${isActive ? 'scale-110 border-blue-500 shadow-[0_0_80px_rgba(59,130,246,0.5)]' : ''}`}>
-             <span className="text-7xl">🎙️</span>
+          <div className={`w-48 h-48 rounded-full border-8 flex items-center justify-center transition-all duration-500 ${isOrganizerMode ? 'border-yellow-500 shadow-[0_0_100px_rgba(234,179,8,0.6)] scale-110' : 'border-white/20 shadow-[0_0_80px_rgba(59,130,246,0.5)]'} ${isActive ? 'scale-110' : ''}`}>
+             <span className="text-7xl">{isOrganizerMode ? '👁️' : '🎙️'}</span>
           </div>
           {isActive && (
-            <div className="absolute -inset-4 border-4 border-dashed border-blue-400 rounded-full animate-spin-slow opacity-30"></div>
+            <div className={`absolute -inset-4 border-4 border-dashed rounded-full animate-spin-slow opacity-30 ${isOrganizerMode ? 'border-yellow-400' : 'border-blue-400'}`}></div>
           )}
         </div>
 
@@ -238,10 +289,12 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
            {ephemeralMessages.map((m) => (
              <div key={m.id} className="message-ephemeral mb-6 w-full max-w-xl">
                 {m.user && (
-                  <p className="text-blue-400 text-xs font-black uppercase text-right mb-1">Tú: {m.user}</p>
+                  <p className={`text-xs font-black uppercase text-right mb-1 ${isOrganizerMode ? 'text-yellow-400' : 'text-blue-400'}`}>
+                    {isOrganizerMode ? 'ORGANIZADOR:' : 'Tú:'} {m.user}
+                  </p>
                 )}
                 {m.model && (
-                  <p className="text-white text-xl font-bold italic border-l-4 border-blue-500 pl-4 text-left leading-tight">
+                  <p className={`text-xl font-bold italic border-l-4 pl-4 text-left leading-tight ${isOrganizerMode ? 'text-yellow-100 border-yellow-500' : 'text-white border-blue-500'}`}>
                     {m.model}
                   </p>
                 )}
@@ -252,10 +305,12 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
            {(currentUserText || currentModelText) && (
              <div className="w-full max-w-xl mt-4">
                 {currentUserText && (
-                  <p className="text-blue-400 text-xs font-black uppercase text-right opacity-60">Escuchando: {currentUserText}...</p>
+                  <p className={`text-xs font-black uppercase text-right opacity-60 ${isOrganizerMode ? 'text-yellow-400' : 'text-blue-400'}`}>
+                    Escuchando: {currentUserText}...
+                  </p>
                 )}
                 {currentModelText && (
-                  <p className="text-white text-xl font-bold italic border-l-4 border-blue-500 pl-4 text-left animate-pulse leading-tight">
+                  <p className={`text-xl font-bold italic border-l-4 pl-4 text-left animate-pulse leading-tight ${isOrganizerMode ? 'text-yellow-100 border-yellow-500' : 'text-white border-blue-500'}`}>
                     {currentModelText}
                   </p>
                 )}
@@ -263,8 +318,14 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
            )}
            
            {!isActive && <p className="text-white/40 font-black uppercase tracking-widest text-sm italic mt-8">Conectando con el cerebro IA...</p>}
+           
            {isActive && ephemeralMessages.length === 0 && !currentModelText && !currentUserText && (
-             <p className="text-white font-black uppercase tracking-widest text-xl italic animate-bounce mt-8">¡Hola! ¿En qué puedo ayudarte hoy?</p>
+             <div className="mt-8 space-y-2">
+                <p className={`font-black uppercase tracking-widest text-xl italic animate-bounce ${isOrganizerMode ? 'text-yellow-400' : 'text-white'}`}>
+                    {isOrganizerMode ? 'ESPERANDO INSTRUCCIONES DE AJUSTE...' : '¡Hola! ¿En qué puedo ayudarte hoy?'}
+                </p>
+                {isOrganizerAuthPending && <p className="text-red-500 font-bold uppercase text-xs animate-pulse">🔒 SOLICITUD DE ACCESO DETECTADA. ESPERE... DIGA LA CLAVE.</p>}
+             </div>
            )}
         </div>
       </div>
