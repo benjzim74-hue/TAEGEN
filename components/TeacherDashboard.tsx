@@ -22,6 +22,7 @@ interface TeacherDashboardProps {
   teacherId: string;
   onLogout: () => void;
   onConfigUpdate?: (newConfig: SystemConfig) => void;
+  onSave?: () => Promise<boolean>;
 }
 
 const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
@@ -31,7 +32,8 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   onUpdateCourse,
   teacherId,
   onLogout,
-  onConfigUpdate
+  onConfigUpdate,
+  onSave
 }) => {
   // AHORA: 4 Vistas posibles (Menu + 3 opciones)
   const [view, setView] = useState<'MENU' | 'ROSTER' | 'CLASSES' | 'INTERVIEWS'>('MENU');
@@ -75,6 +77,7 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [masterPassword, setMasterPassword] = useState('');
   const [showPasswordChars, setShowPasswordChars] = useState(false);
   const passwordInputRef = useRef<HTMLInputElement>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (showWrittenAuth && passwordInputRef.current) {
@@ -133,6 +136,19 @@ EXPLICA EL PROCESO: "Profe, primero definí el QUÉ (objetivo). Luego, la IA se 
 
     return baseInstruction;
   }, [view]);
+
+  const handleManualSave = async () => {
+    if (onSave) {
+        setIsSaving(true);
+        const success = await onSave();
+        setIsSaving(false);
+        if (success) {
+            alert("COMISIÓN GUARDADA Y SINCRONIZADA CON LA NUBE (FIREBASE) Y GITHUB.");
+        } else {
+            alert("Guardado localmente. La sincronización con la nube falló o no está configurada.");
+        }
+    }
+  };
 
   const handleGoBackToMenu = () => {
     setView('MENU');
@@ -220,6 +236,7 @@ EXPLICA EL PROCESO: "Profe, primero definí el QUÉ (objetivo). Luego, la IA se 
       onUpdateCourse(newCourse);
       alert(`Comisión creada con éxito. La clave generada por IA es: ${generatedKey}`);
       setNewCourseData({ year: '', division: '', shift: '' });
+      if (onSave) onSave();
     } catch (e) {
       console.error(e);
       alert("Error al generar la clave con IA. Reintente.");
@@ -328,7 +345,7 @@ EXPLICA EL PROCESO: "Profe, primero definí el QUÉ (objetivo). Luego, la IA se 
     setIsGenerating(false);
   };
 
-  const approveAll = () => {
+  const approveAll = async () => {
     onActivitiesGenerated(tempActivities.map(a => ({ ...a, status: ActivityStatus.APPROVED })));
     setTempActivities([]);
     setInput({
@@ -345,7 +362,15 @@ EXPLICA EL PROCESO: "Profe, primero definí el QUÉ (objetivo). Luego, la IA se 
     });
     setSelectedCourse(null);
     setIsUnlocked(false);
-    alert("Actividades publicadas con éxito. Ahora son visibles para los estudiantes.");
+    
+    // Guardado automático al publicar
+    if (onSave) {
+        await onSave();
+        alert("Actividades publicadas y sincronizadas con la nube.");
+    } else {
+        alert("Actividades publicadas localmente.");
+    }
+    
     setView('MENU');
   };
 
@@ -784,13 +809,23 @@ EXPLICA EL PROCESO: "Profe, primero definí el QUÉ (objetivo). Luego, la IA se 
                     <>
                       <div className="flex items-center justify-between mb-6">
                         <h4 className="font-black uppercase text-xl">{selectedCourse.name}</h4>
-                        <button
-                          onClick={() => handleCopy(selectedCourse.accessKey)}
-                          className="group flex items-center gap-2 bg-yellow-400 hover:bg-yellow-500 border-2 border-slate-900 px-3 py-1 rounded-xl shadow-[2px_2px_0px_rgba(0,0,0,1)] transition-all cursor-pointer active:scale-95"
-                        >
-                          <span className="text-[10px] font-mono font-black italic select-all">CLAVE IA: {selectedCourse.accessKey}</span>
-                          <span className="text-[10px]">📋</span>
-                        </button>
+                        <div className="flex gap-2">
+                           {onSave && (
+                               <button 
+                                 onClick={handleManualSave} 
+                                 className="bg-black text-white px-4 py-2 rounded-xl font-black text-[10px] uppercase border-2 border-slate-900 hover:bg-emerald-500 shadow-[4px_4px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-none"
+                               >
+                                 {isSaving ? "GUARDANDO..." : "GUARDAR COMISIÓN"}
+                               </button>
+                           )}
+                           <button
+                             onClick={() => handleCopy(selectedCourse.accessKey)}
+                             className="group flex items-center gap-2 bg-yellow-400 hover:bg-yellow-500 border-2 border-slate-900 px-3 py-1 rounded-xl shadow-[2px_2px_0px_rgba(0,0,0,1)] transition-all cursor-pointer active:scale-95"
+                           >
+                             <span className="text-[10px] font-mono font-black italic select-all">CLAVE IA: {selectedCourse.accessKey}</span>
+                             <span className="text-[10px]">📋</span>
+                           </button>
+                        </div>
                       </div>
 
                       <div className="flex gap-2 mb-6">

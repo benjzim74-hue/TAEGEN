@@ -12,9 +12,10 @@ interface StudentDashboardProps {
   onProfileUpdate: (profile: StudentProfile) => void;
   onActivityComplete: (activityId: string, submissionData?: Partial<Activity>) => void;
   onLogout: () => void;
+  onSave?: () => Promise<boolean>;
 }
 
-const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities, course, onProfileUpdate, onActivityComplete, onLogout }) => {
+const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities, course, onProfileUpdate, onActivityComplete, onLogout, onSave }) => {
   // Se amplía el tipo de 'step' para incluir la selección de encuestas y los formularios
   const [step, setStep] = useState<'WELCOME' | 'INTERVIEW' | 'LIKERT' | 'DASHBOARD' | 'SURVEY_SELECTION' | 'SURVEY_PRE' | 'SURVEY_POST'>(
     profile.isProfileComplete ? 'DASHBOARD' : 'WELCOME'
@@ -197,25 +198,27 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities
     setImpactScores(prev => ({ ...prev, [code]: val }));
   };
 
-  const submitLikert = () => {
+  const submitLikert = async () => {
     const updatedProfile = { ...profile, interviewResponses: interviewHistory, likertScores: likertScores, isProfileComplete: true };
     onProfileUpdate(updatedProfile);
+    if (onSave) await onSave();
     setStep('DASHBOARD');
   };
 
-  const submitImpactSurvey = () => {
+  const submitImpactSurvey = async () => {
     const isPre = step === 'SURVEY_PRE';
     const updatedProfile = { 
         ...profile, 
         [isPre ? 'preSurveyScores' : 'postSurveyScores']: impactScores 
     };
     onProfileUpdate(updatedProfile);
+    if (onSave) await onSave();
     alert("Encuesta guardada correctamente.");
     setStep('SURVEY_SELECTION');
     setImpactScores({});
   };
 
-  const handleFinalSubmit = () => {
+  const handleFinalSubmit = async () => {
     if (!deliveringActivityId || !submissionType) return;
     
     onActivityComplete(deliveringActivityId, {
@@ -224,6 +227,8 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities
         submissionTimestamp: new Date().toISOString(),
         status: ActivityStatus.COMPLETED
     });
+
+    if (onSave) await onSave();
 
     setDeliveringActivityId(null);
     setSubmissionType(null);

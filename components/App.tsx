@@ -7,6 +7,7 @@ import AdminDashboard from './AdminDashboard';
 import TeacherDashboard from './TeacherDashboard';
 import StudentDashboard from './StudentDashboard';
 import { geminiService } from './services/geminiService';
+import { saveStateToCloud, cloudIsAvailable } from './services/cloudStore';
 
 // Función auxiliar para fusionar listas evitando duplicados y preservando datos locales
 const mergeUnique = <T extends { id?: string; anonymousCode?: string }>(localList: T[], incomingList: T[]): T[] => {
@@ -300,6 +301,26 @@ const App: React.FC = () => {
     }
   };
 
+  // --- FUNCIÓN GLOBAL DE GUARDADO ---
+  const handleGlobalSave = async () => {
+    const fullState = { teachers, courses, activities, studentProfiles };
+    // 1. LocalStorage (Automático por efectos)
+    
+    // 2. Nube (Firebase)
+    if (cloudIsAvailable()) {
+      try {
+        await saveStateToCloud(fullState);
+        return true;
+      } catch (e) {
+        console.error("Error saving to cloud:", e);
+        return false;
+      }
+    } else {
+      console.warn("Cloud not configured");
+      return false; // Indicamos que no se guardó en la nube
+    }
+  };
+
   return (
     <div className={`min-h-screen ${systemConfig.themeMode === 'HIGH_CONTRAST' ? 'grayscale contrast-150' : ''}`}>
       {/* ANUNCIO GLOBAL ACTIVADO POR VOZ */}
@@ -466,6 +487,7 @@ const App: React.FC = () => {
                   onImportCloud={handleImportState}
                   studentProfiles={studentProfiles}
                   onFullRestore={handleSafeMergeRestore}
+                  onSave={handleGlobalSave}
                 />
               )}
               {currentUser?.role === UserRole.TEACHER && (
@@ -476,7 +498,8 @@ const App: React.FC = () => {
                   onUpdateCourse={handleUpdateCourse} 
                   teacherId={currentUser.id} 
                   onLogout={handleLogout}
-                  onConfigUpdate={setSystemConfig} 
+                  onConfigUpdate={setSystemConfig}
+                  onSave={handleGlobalSave}
                 />
               )}
               {currentUser?.role === UserRole.STUDENT && (
@@ -487,6 +510,7 @@ const App: React.FC = () => {
                   onProfileUpdate={updateStudentProfile} 
                   onActivityComplete={completeActivity} 
                   onLogout={handleLogout}
+                  onSave={handleGlobalSave}
                 />
               )}
             </div>

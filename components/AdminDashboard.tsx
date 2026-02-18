@@ -19,6 +19,7 @@ interface AdminDashboardProps {
   onImportCloud?: (key: string) => void;
   studentProfiles?: StudentProfile[];
   onFullRestore?: (data: any) => void;
+  onSave?: () => Promise<boolean>;
 }
 
 const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -34,7 +35,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onLogout,
   onImportCloud,
   studentProfiles,
-  onFullRestore
+  onFullRestore,
+  onSave
 }) => {
   const [newTeacherName, setNewTeacherName] = useState("");
   const [notification, setNotification] = useState<{ message: string; show: boolean }>({ message: "", show: false });
@@ -60,6 +62,17 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     onAddTeacher(name);
     setNewTeacherName("");
     showNotification(`Docente ${name} dado de alta.`);
+  };
+
+  const handleManualSave = async () => {
+      if (onSave) {
+          const success = await onSave();
+          if (success) {
+              showNotification("SISTEMA SINCRONIZADO CON FIREBASE Y GITHUB.");
+          } else {
+              showNotification("Guardado local. Error en sincronización Nube.");
+          }
+      }
   };
 
   // LLAVE MAESTRA Y ENLACE MÁGICO CON CODIFICACION UTF-8 SEGURA
@@ -147,6 +160,11 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </div>
         <div className="flex flex-col gap-4">
+            {onSave && (
+                <button onClick={handleManualSave} className="bg-emerald-500 text-white p-6 rounded-3xl border-4 border-black shadow-[8px_8px_0px_rgba(0,0,0,1)] hover:translate-x-1 hover:translate-y-1 transition-all">
+                  <span className="text-xl font-black uppercase italic">💾 GUARDAR CAMBIOS</span>
+                </button>
+            )}
             <button onClick={() => setShowReport(true)} className="bg-white text-black p-6 rounded-3xl border-4 border-black shadow-[8px_8px_0px_rgba(30,58,138,1)] hover:translate-x-1 hover:translate-y-1 transition-all">
               <span className="text-xl font-black uppercase italic">📊 ESTADÍSTICAS</span>
             </button>
