@@ -25,6 +25,9 @@ export interface StudentProfile {
   anonymousCode: string;
   interviewResponses: { question: string; answer: string }[];
   likertScores: Record<string, number>;
+  // Nuevos campos para Medición de Impacto
+  preSurveyScores?: Record<string, number>;
+  postSurveyScores?: Record<string, number>;
   interests: string[];
   motivators: string[];
   isProfileComplete: boolean;
@@ -90,4 +93,11 @@ export interface TeacherInput {
   dueTime: string;
   resources: string;
   courseId: string;
+}
+
+// NUEVO: Configuración Global controlable por Voz (Organizador)
+export interface SystemConfig {
+  themeMode: 'DEFAULT' | 'HIGH_CONTRAST';
+  maintenanceMode: boolean;
+  globalAnnouncement: string;
 }

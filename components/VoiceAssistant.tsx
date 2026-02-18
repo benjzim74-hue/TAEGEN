@@ -1,12 +1,14 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { GoogleGenAI, LiveServerMessage, Modality, FunctionDeclaration, Type } from '@google/genai';
-import { geminiService } from '../services/geminiService';
+import { geminiService } from './services/geminiService';
+import { SystemConfig } from '../types';
 
 interface VoiceAssistantProps {
   onClose: () => void;
   systemInstruction?: string;
   initialMode: 'STANDARD' | 'GOLDEN' | 'AUTH_REQUIRED';
+  onConfigUpdate?: (newConfig: SystemConfig) => void;
 }
 
 interface EphemeralMessage {
@@ -20,7 +22,8 @@ interface EphemeralMessage {
 const AUDIO_SAMPLE_RATE = 24000; // Gemini Native Output
 const INPUT_SAMPLE_RATE = 16000; // Gemini Native Input
 
-// --- DEFINICIÓN DE HERRAMIENTAS DE APRENDIZAJE ---
+// --- DEFINICIÓN DE HERRAMIENTAS DE APRENDIZAJE Y CONTROL DE APP ---
+
 const updateThesisConceptTool: FunctionDeclaration = {
   name: 'update_thesis_concept',
   description: 'EJECUTAR CAMBIO ESTRUCTURAL URGENTE. Guarda una corrección, ajuste de lógica de aplicación, nueva regla pedagógica o corrección de la tesis dictada por el Organizador (Prof. Zimerman). Esto reescribe la memoria del sistema.',
@@ -36,8 +39,33 @@ const updateThesisConceptTool: FunctionDeclaration = {
   },
 };
 
-const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruction, initialMode }) => {
+const updateSystemConfigTool: FunctionDeclaration = {
+  name: 'update_system_config',
+  description: 'MODIFICAR LA CONFIGURACIÓN GLOBAL DE LA APLICACIÓN. Cambia temas visuales, activa modos de mantenimiento o establece anuncios globales.',
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      settingKey: {
+        type: Type.STRING,
+        enum: ['themeMode', 'maintenanceMode', 'globalAnnouncement'],
+        description: 'El ajuste a cambiar: "themeMode" (Visual), "maintenanceMode" (Bloqueo), "globalAnnouncement" (Mensaje marquesina).',
+      },
+      stringValue: {
+        type: Type.STRING,
+        description: 'Valor para themeMode ("DEFAULT", "HIGH_CONTRAST") o globalAnnouncement (Texto).',
+      },
+      boolValue: {
+        type: Type.BOOLEAN,
+        description: 'Valor true/false para maintenanceMode.',
+      }
+    },
+    required: ['settingKey'],
+  },
+};
+
+const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruction, initialMode, onConfigUpdate }) => {
   const [isActive, setIsActive] = useState(false);
+  const [error, setError] = useState<string | null>(null); // Nuevo estado de error
   const [ephemeralMessages, setEphemeralMessages] = useState<EphemeralMessage[]>([]);
   const [currentModelText, setCurrentModelText] = useState("");
   const [currentUserText, setCurrentUserText] = useState("");
@@ -54,7 +82,7 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
   const sourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const sessionRef = useRef<any>(null);
 
-  // Refs para lógica de control de voz (evitar clausuras obsoletas en callbacks)
+  // Refs para lógica de control de voz
   const modeStateRef = useRef({ 
     golden: initialMode === 'GOLDEN', 
     auth: initialMode === 'AUTH_REQUIRED'
@@ -104,6 +132,7 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
   // --- LÓGICA DE SESIÓN GEMINI ---
 
   const startSession = async () => {
+    setError(null);
     try {
       const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
       
@@ -133,22 +162,25 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
         activeInstruction = `
           ${dynamicBase} 
           ================================================================
-          ⚠️ MODO ORGANIZADOR MASTER ACTIVADO (PERMISOS DE ESCRITURA) ⚠️
+          ⚠️ MODO ORGANIZADOR MASTER ACTIVADO (PERMISOS DE ESCRITURA TOTAL) ⚠️
           ================================================================
           USUARIO: Prof. Lic. Benjamin David Zimerman (Organizador y Autor).
           
           TU NUEVO ROL:
-          Eres el Arquitecto del Sistema. No solo asistes, sino que EJECUTAS cambios estructurales en la lógica de la IA.
+          Eres el Arquitecto del Sistema. Tienes control TOTAL sobre la aplicación.
           
-          CAPACIDADES HABILITADAS:
-          1. CORRECCIÓN DE TESIS: Si el Profesor indica que un concepto es erróneo o debe actualizarse, USA LA HERRAMIENTA 'update_thesis_concept'.
-          2. CAMBIOS ESTRUCTURALES: Si el Profesor pide cambiar cómo respondes a los alumnos o docentes, guarda esa nueva regla usando la misma herramienta.
+          CAPACIDADES HABILITADAS (TOOLS):
+          1. CORRECCIÓN DE TESIS (update_thesis_concept): Si el Profesor indica un cambio conceptual en la teoría.
+          2. CAMBIOS A NIVEL DE APLICACIÓN (update_system_config): Si el Profesor pide:
+             - "Cambiar a modo alto contraste" o "tema oscuro" -> usa themeMode='HIGH_CONTRAST'.
+             - "Activar modo mantenimiento" -> usa maintenanceMode=true.
+             - "Poner un anuncio global que diga..." -> usa globalAnnouncement='texto'.
           
           INSTRUCCIÓN INICIAL:
-          Saluda formalmente: "Bienvenido al núcleo de TAEGEN, Organizador Zimerman. Estoy listo para recibir sus correcciones estructurales o ajustes a la tesis. ¿Por dónde empezamos?"
+          Saluda formalmente: "Bienvenido al núcleo de TAEGEN, Organizador Zimerman. Tengo acceso a la configuración global de la App y a la Tesis. ¿Qué desea modificar hoy?"
           
           CONFIRMACIÓN:
-          Cada vez que guardes un cambio, confírmalo verbalmente: "Cambio estructural guardado. La aplicación se comportará así a partir de ahora."
+          Cada vez que ejecutes una herramienta, confirma verbalmente: "Configuración aplicada. El cambio debería reflejarse inmediatamente."
         `;
       } else {
         // MODO ESTÁNDAR (Generalizado)
@@ -176,11 +208,29 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
         `;
       }
 
+      // CONSTRUCCIÓN SEGURA DE CONFIG (Evita enviar undefined en tools)
+      const config: any = {
+        responseModalities: [Modality.AUDIO],
+        speechConfig: {
+          voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Zephyr' } },
+        },
+        systemInstruction: { parts: [{ text: activeInstruction }] },
+        // Usamos {} vacío para habilitar transcripción con defaults del modelo
+        inputAudioTranscription: {}, 
+        outputAudioTranscription: {}, 
+      };
+
+      // Solo añadimos tools si estamos en modo GOLDEN para evitar errores de API
+      if (initialMode === 'GOLDEN') {
+        config.tools = [{ functionDeclarations: [updateThesisConceptTool, updateSystemConfigTool] }];
+      }
+
       const sessionPromise = ai.live.connect({
         model: 'gemini-2.5-flash-native-audio-preview-12-2025',
         callbacks: {
           onopen: () => {
             setIsActive(true);
+            setError(null);
             // Configurar Input Stream
             const source = audioContextRef.current!.createMediaStreamSource(stream);
             const scriptProcessor = audioContextRef.current!.createScriptProcessor(4096, 1, 1);
@@ -203,24 +253,38 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
             scriptProcessor.connect(audioContextRef.current!.destination);
           },
           onmessage: async (message: LiveServerMessage) => {
-            // 1. Manejo de Herramientas (Tool Calling - APRENDIZAJE)
+            // 1. Manejo de Herramientas (Tool Calling)
             if (message.toolCall) {
               for (const fc of message.toolCall.functionCalls) {
+                
+                // HERRAMIENTA 1: CORRECCIÓN DE TESIS
                 if (fc.name === 'update_thesis_concept') {
                   const correction = (fc.args as any).correction;
-                  console.log("GUARDANDO CORRECCIÓN:", correction);
-                  
-                  // Guardar en LocalStorage a través del servicio
+                  console.log("GUARDANDO CORRECCIÓN TESIS:", correction);
                   geminiService.saveCorrection(correction);
-                  
-                  // Responder a la IA que se guardó éxito
                   sessionPromise.then(session => session.sendToolResponse({
-                    functionResponses: {
-                      id: fc.id,
-                      name: fc.name,
-                      response: { result: "CAMBIO ESTRUCTURAL GUARDADO EN MEMORIA PERSISTENTE." }
-                    }
+                    functionResponses: { id: fc.id, name: fc.name, response: { result: "CAMBIO ESTRUCTURAL GUARDADO." } }
                   }));
+                }
+
+                // HERRAMIENTA 2: CONFIGURACIÓN DE APP (NUEVO)
+                if (fc.name === 'update_system_config') {
+                    const args = fc.args as any;
+                    console.log("ACTUALIZANDO CONFIGURACIÓN:", args);
+                    
+                    const currentConfig = geminiService.getSystemConfig();
+                    const newConfig = { ...currentConfig };
+
+                    if (args.settingKey === 'themeMode') newConfig.themeMode = args.stringValue;
+                    if (args.settingKey === 'maintenanceMode') newConfig.maintenanceMode = args.boolValue;
+                    if (args.settingKey === 'globalAnnouncement') newConfig.globalAnnouncement = args.stringValue;
+
+                    geminiService.saveSystemConfig(newConfig);
+                    if (onConfigUpdate) onConfigUpdate(newConfig);
+
+                    sessionPromise.then(session => session.sendToolResponse({
+                        functionResponses: { id: fc.id, name: fc.name, response: { result: `CONFIGURACIÓN APLICADA: ${args.settingKey} AHORA ES ${args.stringValue || args.boolValue}` } }
+                    }));
                 }
               }
             }
@@ -243,14 +307,13 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
                   setIsAuthMode(false);
                   setIsGoldenMode(true);
 
-                  // Interrumpir audio actual
                   sourcesRef.current.forEach(s => s.stop());
                   sourcesRef.current.clear();
                   nextStartTimeRef.current = 0;
 
-                  // Inyectar Prompt de Éxito y Saludo Personalizado para Organizador
-                  sessionPromise.then(session => session.sendRealtimeInput({
-                    content: [{ role: 'user', parts: [{ text: "SYSTEM OVERRIDE: CLAVE 'LOMO PLATEADO' CORRECTA. EL USUARIO ES EL ORGANIZADOR. Transición inmediata a MODO MASTER. Saluda: 'Acceso de Organizador concedido. Hola, Profesor Zimerman. Estoy listo para recibir sus cambios estructurales en la aplicación o correcciones a la tesis.'" }] }]
+                  // CASTING session to any to allow sending content property as text input
+                  sessionPromise.then(session => (session as any).sendRealtimeInput({
+                    content: [{ role: 'user', parts: [{ text: "SYSTEM OVERRIDE: CLAVE 'LOMO PLATEADO' CORRECTA. USUARIO ES ORGANIZADOR. HABILITADAS HERRAMIENTAS DE CONTROL DE APP Y TESIS. Saluda al Profesor Zimerman y espera órdenes." }] }]
                   }));
                   currentTurnTextRef.current = "";
                 }
@@ -267,169 +330,150 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
               currentTurnTextRef.current = ""; 
             }
 
-            // 4. Reproducción de Audio
-            const base64Audio = message.serverContent?.modelTurn?.parts[0]?.inlineData?.data;
-            if (base64Audio && outputAudioContextRef.current) {
-              const ctx = outputAudioContextRef.current;
-              nextStartTimeRef.current = Math.max(nextStartTimeRef.current, ctx.currentTime);
-              const audioBuffer = await decodeAudioData(decode(base64Audio), ctx, AUDIO_SAMPLE_RATE, 1);
-              const source = ctx.createBufferSource();
-              source.buffer = audioBuffer;
-              source.connect(ctx.destination);
-              source.addEventListener('ended', () => sourcesRef.current.delete(source));
-              source.start(nextStartTimeRef.current);
-              nextStartTimeRef.current += audioBuffer.duration;
-              sourcesRef.current.add(source);
-            }
-            
-            if (message.serverContent?.interrupted) {
-              sourcesRef.current.forEach(s => s.stop());
-              sourcesRef.current.clear();
-              nextStartTimeRef.current = 0;
+            // 4. Manejo de Audio Output
+            const audioData = message.serverContent?.modelTurn?.parts?.[0]?.inlineData?.data;
+            if (audioData) {
+                const audioCtx = outputAudioContextRef.current;
+                if (audioCtx) {
+                    try {
+                        const buffer = await decodeAudioData(decode(audioData), audioCtx, AUDIO_SAMPLE_RATE, 1);
+                        const source = audioCtx.createBufferSource();
+                        source.buffer = buffer;
+                        source.connect(audioCtx.destination);
+                        
+                        // Gapless playback logic
+                        const now = audioCtx.currentTime;
+                        const startTime = Math.max(now, nextStartTimeRef.current);
+                        source.start(startTime);
+                        nextStartTimeRef.current = startTime + buffer.duration;
+                        
+                        sourcesRef.current.add(source);
+                        source.onended = () => sourcesRef.current.delete(source);
+                    } catch (err) {
+                        console.error("Error decoding audio:", err);
+                    }
+                }
             }
           },
-          onclose: () => setIsActive(false),
-          onerror: (e) => console.error("Live API Error:", e)
+          onclose: () => {
+             console.log("Sesión cerrada.");
+             setIsActive(false);
+          },
+          onerror: (err) => {
+             console.error("Error en Live API:", err);
+             setIsActive(false);
+             // Mostrar error en UI en lugar de quedar en "Conectando..."
+             const msg = err instanceof Error ? err.message : String(err);
+             if (msg.includes("invalid argument")) {
+                setError("Configuración inválida. Revisa permisos o parámetros.");
+             } else if (msg.includes("not found")) {
+                setError("Modelo no disponible. Revisa la versión de Gemini.");
+             } else {
+                setError("Error de conexión. Intenta nuevamente.");
+             }
+          }
         },
-        config: {
-          responseModalities: [Modality.AUDIO],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } },
-          systemInstruction: activeInstruction,
-          tools: [{ functionDeclarations: [updateThesisConceptTool] }], // Habilitar herramienta de aprendizaje
-          outputAudioTranscription: {},
-          inputAudioTranscription: {}
-        }
+        config: config
       });
+      
+      sessionRef.current = sessionPromise;
 
-      sessionRef.current = await sessionPromise;
-    } catch (err) {
-      console.error("Failed to start voice assistant:", err);
-      alert("Error al iniciar audio. Verifica permisos.");
-      onClose();
+    } catch (e) {
+      console.error(e);
+      setError("No se pudo iniciar el servicio de voz.");
     }
   };
 
   const stopSession = () => {
-    if (sessionRef.current) sessionRef.current.close();
-    if (audioContextRef.current) audioContextRef.current.close();
-    if (outputAudioContextRef.current) outputAudioContextRef.current.close();
-    setIsActive(false);
+      setIsClosing(true);
+      if (sessionRef.current) {
+          sessionRef.current.then((session: any) => session.close());
+      }
+      if (audioContextRef.current) audioContextRef.current.close();
+      if (outputAudioContextRef.current) outputAudioContextRef.current.close();
+      setTimeout(onClose, 500);
   };
 
   useEffect(() => {
     startSession();
-    return () => stopSession();
+    return () => {
+        if (sessionRef.current) {
+            sessionRef.current.then((s: any) => s.close());
+        }
+        if (audioContextRef.current) audioContextRef.current.close();
+        if (outputAudioContextRef.current) outputAudioContextRef.current.close();
+    };
   }, []);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const now = Date.now();
-      setEphemeralMessages(prev => prev.filter(m => now - m.timestamp < 3500));
-    }, 500);
-    return () => clearInterval(interval);
-  }, []);
-
-  const handleExit = async () => {
-    setIsClosing(true);
-    try {
-      if (sessionRef.current) {
-        await (sessionRef.current as any).sendRealtimeInput({
-          content: [{ role: 'user', parts: [{ text: "Despídete cortamente." }] }]
-        });
-        setTimeout(onClose, 2000);
-      } else {
-        onClose();
-      }
-    } catch (e) {
-      onClose();
-    }
-  };
-
-  // --- ESTILOS VISUALES DINÁMICOS ---
-  const containerClass = isGoldenMode 
-    ? "bg-[#F5E6A8] border-[12px] border-[#D4AF37]" 
-    : isAuthMode 
-      ? "bg-slate-900 border-[12px] border-red-600"
-      : "bg-black/90 backdrop-blur-xl";
-  
-  const textClass = isGoldenMode ? "text-slate-900" : "text-white";
-  const accentClass = isGoldenMode ? "text-[#8B7500]" : "text-blue-400";
-  const iconContainerClass = isGoldenMode 
-    ? "border-[#D4AF37] bg-white/30 shadow-[0_0_80px_rgba(212,175,55,0.6)]" 
-    : isAuthMode
-       ? "border-red-600 bg-red-900/20 shadow-[0_0_50px_rgba(220,38,38,0.5)]"
-       : "border-white/20 bg-transparent shadow-[0_0_80px_rgba(59,130,246,0.5)]";
-
-  const buttonClass = isGoldenMode
-    ? "bg-[#D4AF37] text-white border-slate-900 shadow-[4px_4px_0px_rgba(0,0,0,1)] hover:bg-[#C5A028]"
-    : "bg-white text-black border-black shadow-[4px_4px_0px_rgba(255,255,255,0.2)] hover:bg-slate-200";
 
   return (
-    <div className={`fixed inset-0 z-[300] flex flex-col p-6 animate-slide-up overflow-hidden transition-colors duration-700 ${containerClass}`}>
-      
-      {/* Banner de Modo */}
-      {isGoldenMode && (
-        <div className="absolute top-0 left-0 w-full bg-[#D4AF37] text-slate-900 border-b-4 border-slate-900 text-center py-3 font-black text-sm uppercase tracking-[0.3em] shadow-lg z-50 animate-pulse">
-          ⚠️ SISTEMA ORGANIZADOR ACTIVO - MODO ESTRUCTURAL
-        </div>
-      )}
-      {isAuthMode && (
-        <div className="absolute top-0 left-0 w-full bg-red-600 text-white border-b-4 border-black text-center py-3 font-black text-sm uppercase tracking-[0.3em] shadow-lg z-50 animate-pulse">
-          🔒 SEGURIDAD ACTIVA: ESPERANDO CLAVE ORAL
-        </div>
-      )}
+    <div className={`fixed inset-0 z-[500] flex flex-col items-center justify-center backdrop-blur-xl transition-all duration-500 ${isClosing ? 'opacity-0' : 'opacity-100'} ${isGoldenMode ? 'bg-black/90' : isAuthMode ? 'bg-red-900/90' : 'bg-indigo-900/90'}`}>
+       
+       <button onClick={stopSession} className="absolute top-8 right-8 text-white text-4xl hover:scale-110 transition-transform">✕</button>
 
-      {/* Header */}
-      <div className="flex justify-between items-center mb-10 mt-10 relative z-10">
-        <div className="flex items-center gap-4">
-          <div className={`w-4 h-4 rounded-full ${isActive ? 'bg-red-500 animate-pulse' : 'bg-slate-600'}`}></div>
-          <h2 className={`font-black uppercase italic tracking-tighter text-2xl ${textClass}`}>
-            {isGoldenMode ? 'PANEL MASTER (VOZ)' : 'ASISTENTE DE VOZ IA'}
-          </h2>
-        </div>
-        <button onClick={handleExit} disabled={isClosing} className={`font-black px-6 py-3 rounded-2xl border-4 active:translate-y-1 transition-all disabled:opacity-50 disabled:grayscale ${buttonClass}`}>
-          {isClosing ? "CERRANDO..." : "SALIR"}
-        </button>
-      </div>
-
-      {/* Main Visualizer */}
-      <div className="flex-1 flex flex-col justify-center items-center text-center space-y-12 relative">
-        <div className="relative z-10">
-          <div className={`w-48 h-48 rounded-full border-8 flex items-center justify-center transition-all duration-500 ${iconContainerClass} ${isActive ? 'scale-110' : ''}`}>
-             <span className="text-8xl filter drop-shadow-lg transform transition-transform duration-500">
-                {isGoldenMode ? '🤖' : isAuthMode ? '🔒' : '🎙️'}
+       {/* Visualizer */}
+       <div className="relative mb-12">
+          {/* Outer glow */}
+          <div className={`w-64 h-64 rounded-full blur-[100px] animate-pulse ${error ? 'bg-red-500' : isGoldenMode ? 'bg-yellow-500' : isAuthMode ? 'bg-red-500' : 'bg-cyan-500'}`}></div>
+          
+          {/* Core */}
+          <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-40 h-40 rounded-full border-8 border-white shadow-[0_0_50px_rgba(255,255,255,0.5)] flex items-center justify-center bg-black overflow-hidden`}>
+             <div className={`w-full h-full opacity-50 ${error ? '' : 'animate-spin-slow'} ${error ? 'bg-red-900' : isGoldenMode ? 'bg-gradient-to-tr from-yellow-400 via-yellow-200 to-yellow-600' : 'bg-gradient-to-tr from-blue-400 via-purple-500 to-indigo-600'}`}></div>
+             <span className="absolute text-5xl">
+               {error ? '⚠️' : isGoldenMode ? '👑' : isAuthMode ? '🔒' : '🤖'}
              </span>
           </div>
-          {isActive && (
-            <div className={`absolute -inset-4 border-4 border-dashed rounded-full animate-spin-slow opacity-30 ${isGoldenMode ? 'border-[#8B7500]' : 'border-blue-400'}`}></div>
-          )}
-        </div>
 
-        {/* Zona de Feedback */}
-        <div className="absolute inset-x-0 top-1/2 mt-32 h-[40vh] flex flex-col items-center pointer-events-none overflow-hidden px-4">
-           {ephemeralMessages.map((m) => (
-             <div key={m.id} className="message-ephemeral mb-6 w-full max-w-xl">
-                {m.user && <p className={`text-xs font-black uppercase text-right mb-1 ${accentClass}`}>{isGoldenMode ? 'ORGANIZADOR:' : 'Tú:'} {m.user}</p>}
-                {m.model && <p className={`text-xl font-bold italic border-l-4 pl-4 text-left leading-tight ${isGoldenMode ? 'text-slate-900 border-[#D4AF37]' : 'text-white border-blue-500'}`}>{m.model}</p>}
+          {/* Status Label */}
+          <div className="absolute -bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap text-center">
+             <h3 className={`text-2xl font-black uppercase italic tracking-widest ${error ? 'text-red-400' : isGoldenMode ? 'text-yellow-400' : 'text-white'}`}>
+                {error ? 'ERROR DE CONEXIÓN' : isGoldenMode ? 'MODO ORGANIZADOR' : isAuthMode ? 'SEGURIDAD ACTIVA' : 'ASISTENTE TAEGEN'}
+             </h3>
+             <div className="flex flex-col items-center mt-2 gap-2">
+                <p className="text-white/60 text-xs font-mono">
+                   {error ? error : (isActive ? '● ESCUCHANDO...' : '○ CONECTANDO...')}
+                </p>
+                {error && (
+                    <button 
+                       onClick={() => startSession()} 
+                       className="bg-white text-black px-4 py-1 rounded-full font-bold text-xs hover:bg-slate-200 transition-colors"
+                    >
+                       REINTENTAR
+                    </button>
+                )}
              </div>
+          </div>
+       </div>
+
+       {/* Transcriptions Container */}
+       <div className="w-full max-w-2xl px-8 h-[200px] flex flex-col justify-end space-y-4 overflow-hidden relative mask-image-gradient">
+           {ephemeralMessages.slice(-2).map((msg) => (
+               <div key={msg.id} className="space-y-1 animate-slide-up">
+                   {msg.user && (
+                       <p className="text-right text-white/70 text-sm font-bold italic">"{msg.user}"</p>
+                   )}
+                   {msg.model && (
+                       <p className={`text-left text-lg font-black uppercase leading-tight ${isGoldenMode ? 'text-yellow-200' : 'text-cyan-200'}`}>
+                           {msg.model}
+                       </p>
+                   )}
+               </div>
            ))}
            
+           {/* Live Transcription */}
            {(currentUserText || currentModelText) && (
-             <div className="w-full max-w-xl mt-4">
-                {currentUserText && <p className={`text-xs font-black uppercase text-right opacity-60 ${accentClass}`}>Escuchando: {currentUserText}...</p>}
-                {currentModelText && <p className={`text-xl font-bold italic border-l-4 pl-4 text-left animate-pulse leading-tight ${isGoldenMode ? 'text-slate-900 border-[#D4AF37]' : 'text-white border-blue-500'}`}>{currentModelText}</p>}
-             </div>
+               <div className="space-y-1">
+                   {currentUserText && <p className="text-right text-white/50 text-sm font-bold italic">"{currentUserText}..."</p>}
+                   {currentModelText && <p className="text-left text-lg font-black uppercase leading-tight text-white"> {currentModelText}</p>}
+               </div>
            )}
-           
-           {isActive && ephemeralMessages.length === 0 && !currentModelText && !currentUserText && (
-             <div className="mt-8 space-y-2">
-                <p className={`font-black uppercase tracking-widest text-xl italic animate-bounce ${textClass}`}>
-                    {isGoldenMode ? 'ESPERANDO CAMBIOS ESTRUCTURALES...' : isAuthMode ? 'DIGA CLAVE DE ACCESO...' : '¡Hola! ¿En qué puedo ayudarte?'}
-                </p>
-             </div>
-           )}
-        </div>
-      </div>
+       </div>
+
+       {isAuthMode && !error && (
+          <div className="absolute bottom-10 text-center animate-pulse">
+             <p className="text-red-400 font-mono text-xs uppercase">PROTOCOLO DE SEGURIDAD</p>
+             <p className="text-white font-black text-xl">INDIQUE CLAVE VERBAL</p>
+          </div>
+       )}
     </div>
   );
 };

@@ -1,8 +1,8 @@
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { StudentProfile, Activity, ActivityStatus, Course, ActivityFormat } from '../types';
-import { LIKERT_ITEMS } from '../constants';
-import { geminiService, TAEGEN_KNOWLEDGE_BASE } from '../services/geminiService';
+import { LIKERT_ITEMS, IMPACT_SURVEY_ITEMS } from '../constants';
+import { geminiService, TAEGEN_KNOWLEDGE_BASE } from './services/geminiService';
 import VoiceAssistant from './VoiceAssistant';
 
 interface StudentDashboardProps {
@@ -15,7 +15,8 @@ interface StudentDashboardProps {
 }
 
 const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities, course, onProfileUpdate, onActivityComplete, onLogout }) => {
-  const [step, setStep] = useState<'WELCOME' | 'INTERVIEW' | 'LIKERT' | 'DASHBOARD'>(
+  // Se amplía el tipo de 'step' para incluir la selección de encuestas y los formularios
+  const [step, setStep] = useState<'WELCOME' | 'INTERVIEW' | 'LIKERT' | 'DASHBOARD' | 'SURVEY_SELECTION' | 'SURVEY_PRE' | 'SURVEY_POST'>(
     profile.isProfileComplete ? 'DASHBOARD' : 'WELCOME'
   );
   
@@ -24,6 +25,10 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities
   const [currentAnswer, setCurrentAnswer] = useState("");
   const [interviewHistory, setInterviewHistory] = useState<{question: string, answer: string}[]>([]);
   const [likertScores, setLikertScores] = useState<Record<string, number>>({});
+  
+  // Estado para la encuesta de impacto (Pre/Post)
+  const [impactScores, setImpactScores] = useState<Record<string, number>>({});
+
   const [isAiThinking, setIsAiThinking] = useState(false);
 
   const [deliveringActivityId, setDeliveringActivityId] = useState<string | null>(null);
@@ -51,6 +56,17 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities
     }
   }, [showWrittenAuth]);
 
+  // Cargar respuestas previas si existen al entrar en la encuesta
+  useEffect(() => {
+    if (step === 'SURVEY_PRE' && profile.preSurveyScores) {
+        setImpactScores(profile.preSurveyScores);
+    } else if (step === 'SURVEY_POST' && profile.postSurveyScores) {
+        setImpactScores(profile.postSurveyScores);
+    } else if (step === 'SURVEY_PRE' || step === 'SURVEY_POST') {
+        setImpactScores({});
+    }
+  }, [step, profile]);
+
   const isExpired = useMemo(() => {
     if (!course?.profileDeadlineDate || !course?.profileDeadlineTime) return false;
     const deadline = new Date(`${course.profileDeadlineDate}T${course.profileDeadlineTime}`);
@@ -72,6 +88,15 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities
         ORIENTACIÓN: Explica al alumno que este es su espacio seguro.
         1. Verificar que su 'Código TAEGEN' sea correcto (Anonimato garantizado).
         2. Si el plazo del perfil aún no expiró, debe tocar el botón 'COMENZAR' para contarle a la IA qué le apasiona.
+      `;
+    }
+
+    if (step === 'SURVEY_SELECTION') {
+      return `${baseInstruction}
+        CONTEXTO ACTUAL: Selección de Encuesta de Impacto.
+        ORIENTACIÓN: Explica que estas encuestas sirven para medir cómo mejora la educación con TAEGEN.
+        - 'Antes de TAEGEN': Diagnóstico inicial.
+        - 'Después de TAEGEN': Opinión final sobre la experiencia.
       `;
     }
 
@@ -167,10 +192,27 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities
     setLikertScores(prev => ({ ...prev, [itemId]: score }));
   };
 
+  // Manejador para las encuestas PRE/POST
+  const handleImpactChange = (code: string, val: number) => {
+    setImpactScores(prev => ({ ...prev, [code]: val }));
+  };
+
   const submitLikert = () => {
     const updatedProfile = { ...profile, interviewResponses: interviewHistory, likertScores: likertScores, isProfileComplete: true };
     onProfileUpdate(updatedProfile);
     setStep('DASHBOARD');
+  };
+
+  const submitImpactSurvey = () => {
+    const isPre = step === 'SURVEY_PRE';
+    const updatedProfile = { 
+        ...profile, 
+        [isPre ? 'preSurveyScores' : 'postSurveyScores']: impactScores 
+    };
+    onProfileUpdate(updatedProfile);
+    alert("Encuesta guardada correctamente.");
+    setStep('SURVEY_SELECTION');
+    setImpactScores({});
   };
 
   const handleFinalSubmit = () => {
@@ -209,7 +251,7 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities
       <div className="w-8 h-8 bg-black rounded-full flex items-center justify-center group-hover:bg-white transition-colors">
          <span className="text-white text-lg font-black pb-1 group-hover:text-black group-hover:-translate-x-1 transition-transform">←</span>
       </div>
-      <span className="font-black text-xs uppercase tracking-widest text-black">VOLVER ATRÁS</span>
+      <span className="font-black text-xs uppercase tracking-widest text-black">Volver atras</span>
     </button>
   );
 
@@ -238,8 +280,8 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities
       
       {/* Botones Flotantes de Asistencia IA */}
       
-      {/* Botón Standard (IZQUIERDA - ESMERALDA) */}
-      <div className="fixed bottom-6 left-6 z-[100] flex flex-col items-center gap-2">
+      {/* Botón Standard (CENTRADO - ESMERALDA) Y ABAJO */}
+      <div className="fixed bottom-1 left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-1">
         <button
           onClick={() => {
              setVoiceInitMode('STANDARD');
@@ -354,6 +396,7 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities
         />
       )}
 
+      {/* --- PANTALLA DE BIENVENIDA --- */}
       {step === 'WELCOME' && (
         <div className="max-w-2xl mx-auto space-y-8 animate-slide-up pt-10">
           <div className="bg-white p-10 rounded-[40px] border-8 border-black shadow-[15px_15px_0px_rgba(0,0,0,1)] text-center space-y-6">
@@ -366,7 +409,15 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities
                </p>
             </div>
             
-            <div className="py-6">
+            <div className="py-6 space-y-4">
+              {/* Botón Encuesta Actualizado */}
+              <button 
+                onClick={() => setStep('SURVEY_SELECTION')} 
+                className="w-full bg-white text-black py-4 rounded-3xl font-black text-xl uppercase border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-none transition-all hover:bg-yellow-400"
+              >
+                ENCUESTA 📋
+              </button>
+
               {isExpired ? (
                   <div className="space-y-4">
                       <p className="text-red-500 font-black uppercase text-xl border-4 border-red-500 p-4 rounded-2xl">⏳ TIEMPO AGOTADO</p>
@@ -380,6 +431,100 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ profile, activities
             </div>
             <button onClick={onLogout} className="text-xs font-black uppercase text-slate-400 hover:text-black">Cerrar Sesión</button>
           </div>
+        </div>
+      )}
+
+      {/* --- PANTALLA DE SELECCIÓN DE ENCUESTA (NUEVO) --- */}
+      {step === 'SURVEY_SELECTION' && (
+        <div className="max-w-3xl mx-auto space-y-8 animate-slide-up pt-4">
+           {backButton(() => setStep('WELCOME'))}
+           <div className="bg-white p-10 rounded-[40px] border-8 border-black shadow-[15px_15px_0px_rgba(0,0,0,1)] text-center space-y-8">
+              <div className="space-y-2">
+                 <h2 className="text-4xl font-black uppercase italic tracking-tighter">ENCUESTA ESTUDIANTIL</h2>
+                 <p className="text-xs font-bold text-slate-500 uppercase">Selecciona el momento de la evaluación</p>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-6">
+                 {/* Cuadro 1: Antes de TAEGEN */}
+                 <button 
+                   onClick={() => setStep('SURVEY_PRE')}
+                   className="bg-yellow-400 border-4 border-black p-8 rounded-[30px] shadow-[8px_8px_0px_rgba(0,0,0,1)] hover:translate-x-1 hover:translate-y-1 hover:shadow-none transition-all group flex flex-col items-center gap-4"
+                 >
+                    <span className="text-6xl group-hover:scale-110 transition-transform">🌱</span>
+                    <h3 className="text-2xl font-black uppercase italic leading-none">Antes de TAEGEN</h3>
+                    <p className="text-[10px] font-bold uppercase tracking-widest bg-white/50 px-2 py-1 rounded">Diagnóstico Inicial</p>
+                 </button>
+
+                 {/* Cuadro 2: Después de TAEGEN */}
+                 <button 
+                   onClick={() => setStep('SURVEY_POST')}
+                   className="bg-emerald-500 text-white border-4 border-black p-8 rounded-[30px] shadow-[8px_8px_0px_rgba(0,0,0,1)] hover:translate-x-1 hover:translate-y-1 hover:shadow-none transition-all group flex flex-col items-center gap-4"
+                 >
+                    <span className="text-6xl group-hover:scale-110 transition-transform">🚀</span>
+                    <h3 className="text-2xl font-black uppercase italic leading-none">Después de TAEGEN</h3>
+                    <p className="text-[10px] font-bold uppercase tracking-widest bg-black/20 px-2 py-1 rounded text-emerald-100">Valoración Final</p>
+                 </button>
+              </div>
+           </div>
+        </div>
+      )}
+
+      {/* --- FORMULARIO DE ENCUESTA LIKERT (IMPACTO) --- */}
+      {(step === 'SURVEY_PRE' || step === 'SURVEY_POST') && (
+        <div className="max-w-4xl mx-auto space-y-8 animate-fade-in pt-4 pb-20">
+            {backButton(() => setStep('SURVEY_SELECTION'))}
+            <div className="bg-white p-8 md:p-12 rounded-[40px] border-8 border-black shadow-[15px_15px_0px_rgba(0,0,0,1)] space-y-8">
+                <div className="space-y-4 text-center">
+                    <h2 className="text-3xl font-black uppercase italic tracking-tighter">
+                        {step === 'SURVEY_PRE' ? 'ENCUESTA INICIAL (PRE)' : 'ENCUESTA FINAL (POST)'}
+                    </h2>
+                    <div className="bg-yellow-50 p-6 rounded-2xl border-4 border-black text-left space-y-2">
+                        <p className="font-black uppercase text-sm underline">Instrucciones:</p>
+                        <ul className="list-disc list-inside text-xs font-bold text-slate-600 space-y-1">
+                            <li>Nadie sabrá tus respuestas; es totalmente anónimo ya que usas un código que solo vos conocés.</li>
+                            <li>Por favor, respondé con seriedad.</li>
+                            <li>No hay respuestas correctas o incorrectas; responde con sinceridad.</li>
+                            <li>Lee cada afirmación con atención. Algunas están en sentido positivo y otras en sentido contrario; esto es normal.</li>
+                            <li>Marca una sola opción por fila.</li>
+                        </ul>
+                        <p className="text-xs font-bold text-slate-600 pt-2 border-t-2 border-black/5 mt-2">
+                           Ítem de práctica: “Me gusta tener amigos.” 1 ☐ 2 ☐ 3 ☐ 4 ☐ 5 ☐ 1: es nada y 5 mucho.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="space-y-4">
+                    {IMPACT_SURVEY_ITEMS.map((item) => (
+                        <div key={item.code} className="bg-slate-50 p-4 rounded-2xl border-4 border-slate-200 flex flex-col md:flex-row gap-4 items-center justify-between hover:border-black transition-colors">
+                            <div className="flex-1 w-full text-center md:text-left">
+                                <span className="font-black text-xs bg-black text-white px-2 py-1 rounded mr-2 inline-block mb-1">{item.code}</span>
+                                <span className="font-bold text-sm uppercase leading-tight block md:inline">{item.text}</span>
+                            </div>
+                            <div className="flex gap-2 shrink-0">
+                                {[1, 2, 3, 4, 5].map(num => (
+                                    <button
+                                        key={num}
+                                        onClick={() => handleImpactChange(item.code, num)}
+                                        className={`w-10 h-10 rounded-lg border-4 border-black font-black transition-all text-sm ${impactScores[item.code] === num ? 'bg-emerald-500 text-white shadow-[2px_2px_0px_rgba(0,0,0,1)] -translate-y-1' : 'bg-white text-slate-400 hover:bg-slate-200'}`}
+                                    >
+                                        {num}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+
+                <button 
+                    onClick={submitImpactSurvey}
+                    disabled={Object.keys(impactScores).length < IMPACT_SURVEY_ITEMS.length}
+                    className="w-full bg-black text-white py-6 rounded-3xl font-black text-xl uppercase border-b-8 border-slate-700 active:translate-y-2 active:border-b-0 transition-all hover:bg-emerald-500 hover:border-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-slate-400 disabled:border-slate-500"
+                >
+                    {Object.keys(impactScores).length < IMPACT_SURVEY_ITEMS.length 
+                        ? `FALTAN ${IMPACT_SURVEY_ITEMS.length - Object.keys(impactScores).length} RESPUESTAS` 
+                        : 'ENVIAR RESPUESTAS 📝'}
+                </button>
+            </div>
         </div>
       )}
 

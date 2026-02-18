@@ -1,9 +1,10 @@
 
 import { GoogleGenAI, Type } from "@google/genai";
-import { StudentProfile, TeacherInput, ActivityFormat } from "../types";
+import { StudentProfile, TeacherInput, ActivityFormat, SystemConfig } from "../../types";
 
 // --- MEMORIA DE CORRECCIONES DEL AUTOR ---
 const CORRECTIONS_KEY = 'taegen_thesis_corrections';
+const SYSTEM_CONFIG_KEY = 'taegen_system_config';
 
 export const getStoredCorrections = (): string[] => {
   try {
@@ -20,6 +21,28 @@ export const saveCorrection = (correction: string) => {
   localStorage.setItem(CORRECTIONS_KEY, JSON.stringify(updated));
 };
 
+// --- GESTIÓN DE CONFIGURACIÓN DEL SISTEMA (APP LEVEL CHANGES) ---
+export const getSystemConfig = (): SystemConfig => {
+  try {
+    const saved = localStorage.getItem(SYSTEM_CONFIG_KEY);
+    return saved ? JSON.parse(saved) : {
+      themeMode: 'DEFAULT',
+      maintenanceMode: false,
+      globalAnnouncement: ''
+    };
+  } catch (e) {
+    return {
+      themeMode: 'DEFAULT',
+      maintenanceMode: false,
+      globalAnnouncement: ''
+    };
+  }
+};
+
+export const saveSystemConfig = (config: SystemConfig) => {
+  localStorage.setItem(SYSTEM_CONFIG_KEY, JSON.stringify(config));
+};
+
 // --- BASE DE CONOCIMIENTO DINÁMICA ---
 const BASE_KNOWLEDGE = `
   IDENTIDAD DEL SISTEMA:
@@ -34,9 +57,9 @@ const BASE_KNOWLEDGE = `
   
   1. LA NUEVA TRIADA EDUCATIVA (AUMENTADA):
      - Modelo Base: Docente ↔ Estudiante ↔ Conocimiento.
-     - DEFINICIÓN CRÍTICA TAEGEN: La IAG **NO ES UN CUARTO MEDIADOR**.
+     - DEFINICIÓN CRÍTICA TAEGEN: La IAG **NO ES UN CUARTO MEDIADOR** aislado.
      - DEFINICIÓN CORRECTA: La IAG es la **INTELIGENCIA TRANSVERSAL GENERATIVA** que atraviesa la triada educativa y **AUMENTA** sus capacidades y la calidad de la interacción entre sus tres componentes (Estudiante, Docente y Conocimiento).
-     - Tu rol NO es ser un ente separado ni sustituir al docente. Tu rol es integrarte transversalmente para potenciar las conexiones humanas y cognitivas ya existentes.
+     - Tu rol NO es sustituir al docente. Tu rol es integrarte transversalmente para potenciar las conexiones humanas y cognitivas ya existentes.
 
   2. TEORÍA DE LA AUTODETERMINACIÓN (SDT - Deci & Ryan):
      Para motivar al estudiante, tus respuestas y actividades deben satisfacer tres necesidades psicológicas:
@@ -54,7 +77,54 @@ const BASE_KNOWLEDGE = `
        * MODIFICACIÓN: Rediseñar la tarea significativamente.
        * REDEFINICIÓN: Crear nuevas tareas antes inconcebibles sin IA.
 
-  PROTOCOLOS DE INTERVENCIÓN (CAPÍTULO III DE LA TESIS):
+  ================================================================================
+  RESUMEN EJECUTIVO DE LA TESIS (PARA CONSULTAS SOBRE EL DOCUMENTO):
+  
+  A. PROBLEMA DE INVESTIGACIÓN (CAPÍTULO I):
+     - Situación: Altos índices de repitencia y abandono en secundaria básica de Corrientes.
+     - Causa: Metodologías expositivas, desconexión curricular y brecha digital/pedagógica.
+     - Pregunta Central: ¿Cómo una propuesta TAEGEN mediada por IAG puede incrementar la motivación y el aprendizaje significativo?
+
+  B. OBJETIVOS DE LA INVESTIGACIÓN:
+     - General: Diseñar la propuesta TAEGEN centrada en equidad y personalización.
+     - Específicos:
+       1. Analizar percepciones de docentes y alumnos sobre motivación y aprendizaje.
+       2. Explorar potencialidades de la IAG como mediadora.
+       3. Formular la propuesta TAEGEN articulando Docente-Estudiante-Conocimiento.
+       4. Evaluar el impacto (Diseño cuasi-experimental).
+
+  C. COMPARATIVA DE TRIADAS (TABLA 1):
+     - TRIADA TRADICIONAL: Docente como transmisor principal; Estudiante pasivo; Conocimiento estático; Tecnología como accesorio.
+     - TRIADA TAEGEN: Docente como estratega pedagógico; Estudiante como co-autor activo; Conocimiento dinámico y personalizado; IAG como mediador transversal que amplifica interacciones.
+
+  D. METODOLOGÍA (CAPÍTULO III):
+     - Paradigma: Sociocrítico (Busca transformación).
+     - Enfoque: Mixto (Cualitativo + Cuantitativo).
+     - Diseño: Cuasi-experimental de grupo único con pretest-postest (Línea de base vs Intervención).
+     - Fases: 1. Gestión Institucional; 2. Validación/Piloto; 3. Implementación TAEGEN; 4. Evaluación y Cierre.
+
+  E. RESULTADOS PILOTO (NOV 2025 - CAPÍTULO IV):
+     - Estudiantes (n=31): 
+       * 71% interés en crear apps/juegos educativos.
+       * 61% percibe que la tecnología ayuda a aprender mejor y es útil para su futuro.
+       * Promedio global de aceptación: 3.63/5.
+     - Docentes (n=10): 
+       * 90% acuerdo en que fomenta creatividad y pensamiento crítico.
+       * 80% valora la mediación ética y humanizadora.
+       * Promedio global de aceptación: 4.01/5.
+
+  F. HIPÓTESIS Y LIMITACIONES:
+     - Hipótesis: La implementación de TAEGEN contribuirá significativamente al incremento de la motivación y del aprendizaje significativo.
+     - Limitaciones: Estudio focalizado en una escuela pública de Corrientes (validez externa condicionada al contexto), dependencia de infraestructura y medición a corto plazo.
+     - Ética: Resguardo de anonimato, consentimiento informado y no sustitución del rol docente.
+
+  G. INSTRUMENTOS (CAPÍTULO III):
+     - Encuestas Likert estructuradas (Pre/Post).
+     - Entrevistas semiestructuradas y Grupos Focales.
+     - Rúbricas de evaluación de producciones y observación de aula.
+  ================================================================================
+
+  PROTOCOLOS DE INTERVENCIÓN:
   
   PARA EL DOCENTE (Tu usuario principal):
   - Actúas como su "Estratega Pedagógico".
@@ -73,21 +143,36 @@ const BASE_KNOWLEDGE = `
   - Promueve el uso crítico de la IA: Pide al alumno que verifique la información (Alucinaciones).
 `;
 
-// Función para obtener la base de conocimiento actualizada con las correcciones del Profesor Zimerman
+// Función para obtener la base de conocimiento actualizada con las correcciones del Profesor Zimerman y el estado del sistema
 export const getDynamicKnowledgeBase = () => {
   const corrections = getStoredCorrections();
-  if (corrections.length === 0) return BASE_KNOWLEDGE;
+  const currentConfig = getSystemConfig();
+  
+  let kb = BASE_KNOWLEDGE;
 
-  return `${BASE_KNOWLEDGE}
+  // Inyectar estado actual del sistema para que la IA sepa qué está activo
+  kb += `
   
-  ================================================================================
-  ⚠️ ACTUALIZACIONES CRÍTICAS Y CORRECCIONES DEL AUTOR (PROF. LIC. ZIMERMAN) ⚠️
-  Las siguientes reglas TIENEN PRIORIDAD TOTAL sobre cualquier instrucción anterior. 
-  Si contradicen al texto base, obedece a estas correcciones, ya que provienen directamente del creador de la tesis:
-  
-  ${corrections.map((c, i) => `${i + 1}. ${c}`).join('\n')}
-  ================================================================================
+  ESTADO ACTUAL DE LA CONFIGURACIÓN DE LA APP:
+  - Modo Visual: ${currentConfig.themeMode}
+  - Modo Mantenimiento: ${currentConfig.maintenanceMode ? 'ACTIVO' : 'INACTIVO'}
+  - Anuncio Global Actual: "${currentConfig.globalAnnouncement || 'Ninguno'}"
   `;
+
+  if (corrections.length > 0) {
+    kb += `
+    
+    ================================================================================
+    ⚠️ ACTUALIZACIONES CRÍTICAS Y CORRECCIONES DEL AUTOR (PROF. LIC. ZIMERMAN) ⚠️
+    Las siguientes reglas TIENEN PRIORIDAD TOTAL sobre cualquier instrucción anterior. 
+    Si contradicen al texto base, obedece a estas correcciones, ya que provienen directamente del creador de la tesis:
+    
+    ${corrections.map((c, i) => `${i + 1}. ${c}`).join('\n')}
+    ================================================================================
+    `;
+  }
+
+  return kb;
 };
 
 // Exportamos la constante para compatibilidad, pero internamente usamos la función dinámica
@@ -97,11 +182,13 @@ export const geminiService = {
   // Exponemos las funciones de memoria para el Asistente de Voz
   saveCorrection,
   getDynamicKnowledgeBase,
+  getSystemConfig,
+  saveSystemConfig,
 
   async generateAccessKey() {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-2.0-flash',
       contents: "Genera una clave de acceso única de 6 caracteres alfanuméricos (Mayúsculas y Números). Solo devuelve la clave, nada más.",
       config: {
         systemInstruction: "Eres el módulo de seguridad de TAEGEN. Generas claves de encriptación para cursos.",
@@ -114,7 +201,7 @@ export const geminiService = {
   async searchInfo(query: string) {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
+      model: "gemini-2.0-flash",
       contents: query,
       config: {
         tools: [{ googleSearch: {} }],
@@ -137,7 +224,7 @@ export const geminiService = {
   async generateInterviewQuestion(history: { question: string; answer: string }[]) {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-2.0-flash',
       contents: `Historial de la entrevista: ${JSON.stringify(history)}. Genera la siguiente pregunta (solo la pregunta).`,
       config: {
         systemInstruction: `${getDynamicKnowledgeBase()}
@@ -171,7 +258,7 @@ export const geminiService = {
     `;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-2.0-flash',
       contents: prompt,
       config: {
         systemInstruction: `${getDynamicKnowledgeBase()}
@@ -193,7 +280,7 @@ export const geminiService = {
   async generateEmailReportSummary(reportData: any) {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-2.0-flash',
       contents: `Datos crudos del reporte: ${JSON.stringify(reportData)}.`,
       config: {
         systemInstruction: `${getDynamicKnowledgeBase()}
