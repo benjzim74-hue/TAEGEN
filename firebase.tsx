@@ -76,8 +76,9 @@ export const TAEGEN_System = {
     Y estos datos de docentes: ${JSON.stringify(docentes)}.
     Crea un resumen de perfiles, gustos predominantes y eficiencia de comisiones.`;
 
+    // FIX: Using gemini-3-pro-preview for complex data analysis
     const response = await ai.models.generateContent({
-      model: 'gemini-2.0-flash',
+      model: 'gemini-3-pro-preview',
       contents: prompt
     });
 

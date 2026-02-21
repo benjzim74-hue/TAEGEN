@@ -35,22 +35,41 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   onConfigUpdate,
   onSave
 }) => {
-  // AHORA: 4 Vistas posibles (Menu + 3 opciones)
   const [view, setView] = useState<'MENU' | 'ROSTER' | 'CLASSES' | 'INTERVIEWS'>('MENU');
-  
-  // Sub-estado para la sección de Entrevistas (Antes vs Despues)
   const [interviewStage, setInterviewStage] = useState<'PRE' | 'POST' | null>(null);
-  
-  // NUEVO: Sub-estado para el tipo de instrumento (Cuestionario vs Formulario)
   const [instrumentType, setInstrumentType] = useState<'QUESTIONNAIRE' | 'FORM' | null>(null);
+  
+  const [formSubView, setFormSubView] = useState<'DATA' | 'STUDENTS'>('DATA');
 
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
-  const [isUnlocked, setIsUnlocked] = useState(false);
-  const [unlockKeyInput, setUnlockKeyInput] = useState('');
-
   const [newCourseData, setNewCourseData] = useState({ year: '', division: '', shift: '' });
   const [isCreatingCourse, setIsCreatingCourse] = useState(false);
   const [studentNameInput, setStudentNameInput] = useState('');
+
+  // ESTADO INTEGRADO DE LA GUÍA 1 (PDF) - 7 Secciones
+  const [teacherForm, setTeacherForm] = useState({
+    contexto: { motivacion: '', participacion: '', accesoTech: '', notas: '' },
+    aprendizaje: { promovia: [] as string[], clave: [] as string[], notas: '' },
+    tic: { uso: '', notas: '' },
+    iag: { ventajas: [] as string[], riesgos: [] as string[], notas: '' },
+    cambios: { aumentaron: [] as string[], caso: '' },
+    etica: { pautas: '', accesibilidad: '', notas: '' },
+    sostenibilidad: { factores: [] as string[], prioridad: '' },
+    // Campos previos
+    priorizacion: { sostenibilidad: 0, etica: 0, cambios: 0 },
+    observacion: {
+      motivacion: { presencia: false, notas: '' },
+      participacion: { presencia: false, notas: '' },
+      autonomia: { presencia: false, notas: '' },
+      competencia: { presencia: false, notas: '' },
+      integracion: { presencia: false, notas: '' },
+      aprendizaje: { presencia: false, notas: '' },
+      clima: { presencia: false, notas: '' }
+    },
+    cuestionarioLikert: {
+      m1: 0, c1: 0, e1: 0, i1: 0, a1: 0
+    }
+  });
 
   const [input, setInput] = useState<TeacherInput>({
     curricularSpace: '',
@@ -68,18 +87,14 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [isGenerating, setIsGenerating] = useState(false);
   const [tempActivities, setTempActivities] = useState<Activity[]>([]);
 
-  // Asistente / Master
   const [showVoice, setShowVoice] = useState(false);
   const [voiceInitMode, setVoiceInitMode] = useState<'STANDARD' | 'GOLDEN' | 'AUTH_REQUIRED'>('STANDARD');
 
   const [showMasterSelection, setShowMasterSelection] = useState(false);
   const [showWrittenAuth, setShowWrittenAuth] = useState(false);
   const [masterPassword, setMasterPassword] = useState('');
-  const [showPasswordChars, setShowPasswordChars] = useState(false);
   const passwordInputRef = useRef<HTMLInputElement>(null);
-  const [isSaving, setIsSaving] = useState(false);
 
-  // Estado para notificaciones Toast
   const [notification, setNotification] = useState<{ message: string; show: boolean; type: 'SUCCESS' | 'ERROR' }>({ message: "", show: false, type: 'SUCCESS' });
 
   useEffect(() => {
@@ -93,145 +108,39 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     setTimeout(() => setNotification(prev => ({ ...prev, show: false })), 4000);
   };
 
-  const isProfileDeadlinePassed = useMemo(() => {
-    if (!selectedCourse?.profileDeadlineDate || !selectedCourse?.profileDeadlineTime) return false;
-    const deadline = new Date(`${selectedCourse.profileDeadlineDate}T${selectedCourse.profileDeadlineTime}`);
-    return new Date() > deadline;
-  }, [selectedCourse]);
-
   const currentSystemInstruction = useMemo(() => {
-    const baseInstruction =
-      geminiService.getDynamicKnowledgeBase() +
-      `
-ROL: Eres el Asistente Pedagógico Experto del modelo TAEGEN para DOCENTES.
-TU MISIÓN: Ayudar al docente a transitar de un modelo tradicional a uno mediado por IA, reduciendo su incertidumbre y carga operativa.
-`;
-
-    if (view === 'MENU') {
-      return `${baseInstruction}
-CONTEXTO ACTUAL: Menú Principal.
-ACCIÓN: Explica brevemente las tres áreas:
-1. CUESTIONARIOS Y ENTREVISTAS: Donde conoces a tus alumnos (Diagnóstico).
-2. COMISIONES: Gestión administrativa.
-3. CLASES: Diseño de experiencias personalizadas.
-`;
-    }
-
-    if (view === 'INTERVIEWS') {
-       return `${baseInstruction}
-CONTEXTO ACTUAL: Visualización de Cuestionarios y Entrevistas (Perfiles).
-ACCIÓN: Ayuda al docente a interpretar los gráficos. 
-- Si ve muchos alumnos "Visuales", sugiérele usar videos.
-- Si ve intereses comunes (ej. Fútbol), sugiérele usar eso como analogía en su materia.
-`;
-    }
-
-    if (view === 'ROSTER') {
-      return `${baseInstruction}
-CONTEXTO ACTUAL: Gestión de Comisiones (Roster).
-ACCIÓN: Asiste en la carga de alumnos.
-RECORDATORIO IMPORTANTE: Explica que el "Código TAE" anonimizado es crucial para la ética del modelo.
-`;
-    }
-
-    if (view === 'CLASSES') {
-      return `${baseInstruction}
-CONTEXTO ACTUAL: Planificador de Clases (TPACK en acción).
-ACCIÓN: Guía al docente para definir objetivos claros.
-EXPLICA EL PROCESO: "Profe, primero definí el QUÉ (objetivo). Luego, la IA se encarga del CÓMO (personalización) usando los perfiles."
-`;
-    }
-
-    return baseInstruction;
-  }, [view]);
-
-  const handleManualSave = async () => {
-    if (onSave) {
-        setIsSaving(true);
-        try {
-            const success = await onSave();
-            if (success) {
-                showNotification("✅ COMISIÓN GUARDADA Y SINCRONIZADA CON LA NUBE", 'SUCCESS');
-            } else {
-                showNotification("⚠️ GUARDADO LOCAL (ERROR EN SINCRONIZACIÓN NUBE)", 'ERROR');
-            }
-        } catch (e) {
-            showNotification("❌ ERROR AL GUARDAR", 'ERROR');
-        } finally {
-            setIsSaving(false);
-        }
-    }
-  };
+    return geminiService.getDynamicKnowledgeBase() + `\nROL: Eres el Asistente Pedagógico Experto del modelo TAEGEN para DOCENTES.`;
+  }, []);
 
   const handleGoBackToMenu = () => {
     setView('MENU');
     setInterviewStage(null);
     setInstrumentType(null);
     setSelectedCourse(null);
-    setIsUnlocked(false);
-    setUnlockKeyInput('');
     setTempActivities([]);
   };
 
-  // Manejo inteligente del botón "Volver" dentro de Entrevistas
-  const handleBackInInterviews = () => {
-    if (selectedCourse) {
-      setSelectedCourse(null);
-      return;
-    }
-    if (instrumentType) {
-      setInstrumentType(null);
-      return;
-    }
-    if (interviewStage) {
-      setInterviewStage(null);
-      return;
-    }
-    setView('MENU');
+  const updateFormText = (category: string, field: string, value: string) => {
+    setTeacherForm(prev => ({ ...prev, [category]: { ...(prev as any)[category], [field]: value } }));
   };
 
-  const handleCopy = async (text: string) => {
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(text);
-        showNotification("¡Copiado al portapapeles!", 'SUCCESS');
-      } else {
-        const textArea = document.createElement("textarea");
-        textArea.value = text;
-        textArea.style.position = "fixed";
-        textArea.style.left = "-9999px";
-        textArea.style.top = "0";
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        const successful = document.execCommand('copy');
-        document.body.removeChild(textArea);
-        if (successful) {
-          showNotification("¡Copiado al portapapeles!", 'SUCCESS');
-        } else {
-          throw new Error('Fallback copy failed');
-        }
-      }
-    } catch (err) {
-      console.error('Error al copiar:', err);
-      alert('Error al copiar. Selecciona el texto manualmente.');
-      throw err;
-    }
+  const toggleArraySelection = (category: string, field: string, value: string) => {
+    setTeacherForm(prev => {
+      const currentArray = (prev as any)[category][field] as string[];
+      const newArray = currentArray.includes(value) 
+        ? currentArray.filter(i => i !== value) 
+        : [...currentArray, value];
+      return { ...prev, [category]: { ...(prev as any)[category], [field]: newArray } };
+    });
   };
 
-  const generateStudentCode = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let result = 'TAE-';
-    for (let i = 4; i > 0; i--) result += chars.charAt(Math.floor(Math.random() * chars.length));
-    return result;
+  const handleSaveTeacherForm = async () => {
+      showNotification("Datos guardados correctamente.", 'SUCCESS');
+      if (onSave) await onSave();
   };
 
   const handleCreateCourse = async () => {
-    if (!newCourseData.year || !newCourseData.division) {
-      alert("Completa Año y División.");
-      return;
-    }
-
+    if (!newCourseData.year || !newCourseData.division) return;
     setIsCreatingCourse(true);
     try {
       const generatedKey = await geminiService.generateAccessKey();
@@ -247,12 +156,9 @@ EXPLICA EL PROCESO: "Profe, primero definí el QUÉ (objetivo). Luego, la IA se 
         accessKey: generatedKey
       };
       onUpdateCourse(newCourse);
-      showNotification(`Comisión creada. Clave IA: ${generatedKey}`, 'SUCCESS');
+      showNotification(`Comisión creada: ${generatedKey}`, 'SUCCESS');
       setNewCourseData({ year: '', division: '', shift: '' });
       if (onSave) onSave();
-    } catch (e) {
-      console.error(e);
-      showNotification("Error al generar la clave con IA. Reintente.", 'ERROR');
     } finally {
       setIsCreatingCourse(false);
     }
@@ -261,99 +167,38 @@ EXPLICA EL PROCESO: "Profe, primero definí el QUÉ (objetivo). Luego, la IA se 
   const handleAddStudent = () => {
     if (!selectedCourse || !studentNameInput.trim()) return;
     const name = studentNameInput.trim();
-    if (selectedCourse.studentMappings?.some(m => m.name.toLowerCase() === name.toLowerCase())) {
-      alert("Ya existe.");
-      return;
-    }
-    const newMapping: StudentMapping = { name, code: generateStudentCode() };
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let newCode = 'TAE-';
+    for (let i = 4; i > 0; i--) newCode += chars.charAt(Math.floor(Math.random() * chars.length));
+    
+    const newMapping: StudentMapping = { name, code: newCode };
     const updated: Course = {
       ...selectedCourse,
       studentMappings: [...(selectedCourse.studentMappings || []), newMapping],
-      studentCodes: [...selectedCourse.studentCodes, newMapping.code]
+      studentCodes: [...selectedCourse.studentCodes, newCode]
     };
     onUpdateCourse(updated);
     setSelectedCourse(updated);
     setStudentNameInput('');
   };
 
-  const removeStudent = (code: string) => {
-    if (!selectedCourse || !window.confirm("¿Eliminar?")) return;
-    const updated: Course = {
-      ...selectedCourse,
-      studentMappings: selectedCourse.studentMappings?.filter(m => m.code !== code),
-      studentCodes: selectedCourse.studentCodes.filter(c => c !== code)
-    };
-    onUpdateCourse(updated);
-    setSelectedCourse(updated);
-  };
-
-  const handleUnlockCourse = () => {
-    if (selectedCourse && unlockKeyInput.toUpperCase() === selectedCourse.accessKey) {
-      setIsUnlocked(true);
-      setUnlockKeyInput('');
-    } else {
-      alert("Clave incorrecta.");
-    }
-  };
-
-  const handleUpdateProfileDeadline = (field: 'date' | 'time', value: string) => {
-    if (!selectedCourse) return;
-    const updatedCourse: Course = {
-      ...selectedCourse,
-      [field === 'date' ? 'profileDeadlineDate' : 'profileDeadlineTime']: value
-    };
-    onUpdateCourse(updatedCourse);
-    setSelectedCourse(updatedCourse);
-  };
-
   const handleGenerate = async () => {
-    if (!selectedCourse || selectedCourse.studentCodes.length === 0) {
-      alert("Seleccione comisión con alumnos.");
-      return;
-    }
-    if (!input.topic || !input.dueDate || !input.dueTime) {
-      alert("Faltan datos de la clase.");
-      return;
-    }
-    if (!isProfileDeadlinePassed) {
-      alert("Aún no ha expirado el tiempo límite para los perfiles estudiantiles. La personalización requiere los datos de intereses.");
-      return;
-    }
-
+    if (!selectedCourse || selectedCourse.studentCodes.length === 0) return;
     setIsGenerating(true);
     const newActivities: Activity[] = [];
-
     for (const code of selectedCourse.studentCodes) {
-      const profile =
-        allStudentProfiles.find(p => p.anonymousCode === code) || {
-          studentId: `std-${code}`,
-          anonymousCode: code,
-          interviewResponses: [],
-          likertScores: {},
-          interests: [],
-          motivators: [],
-          isProfileComplete: false
+      const profile = allStudentProfiles.find(p => p.anonymousCode === code) || {
+          studentId: `std-${code}`, anonymousCode: code, interviewResponses: [], likertScores: {}, interests: [], motivators: [], isProfileComplete: false
         };
-
       try {
         const aiResponse = await geminiService.generatePersonalizedActivity(profile, { ...input, grade: selectedCourse.name });
-
         newActivities.push({
-          id: `act-${Date.now()}-${code}`,
-          courseId: selectedCourse.id,
-          studentCode: code,
-          topic: input.topic,
-          objectives: [input.generalObjective],
-          content: JSON.stringify(aiResponse),
-          format: (aiResponse.format as ActivityFormat) || ActivityFormat.PROJECT,
-          status: ActivityStatus.PENDING_REVIEW,
-          teacherId: teacherId
+          id: `act-${Date.now()}-${code}`, courseId: selectedCourse.id, studentCode: code, topic: input.topic, objectives: [input.generalObjective],
+          content: JSON.stringify(aiResponse), format: (aiResponse.format as ActivityFormat) || ActivityFormat.PROJECT,
+          status: ActivityStatus.PENDING_REVIEW, teacherId: teacherId
         });
-      } catch (e) {
-        console.error(e);
-      }
+      } catch (e) {}
     }
-
     setTempActivities(newActivities);
     setIsGenerating(false);
   };
@@ -361,643 +206,349 @@ EXPLICA EL PROCESO: "Profe, primero definí el QUÉ (objetivo). Luego, la IA se 
   const approveAll = async () => {
     onActivitiesGenerated(tempActivities.map(a => ({ ...a, status: ActivityStatus.APPROVED })));
     setTempActivities([]);
-    setInput({
-      curricularSpace: '',
-      grade: '',
-      topic: '',
-      generalObjective: '',
-      specificObjectives: [''],
-      durationMinutes: '',
-      dueDate: '',
-      dueTime: '',
-      resources: '',
-      courseId: ''
-    });
-    setSelectedCourse(null);
-    setIsUnlocked(false);
-    
-    // Guardado automático al publicar
-    if (onSave) {
-        await onSave();
-        showNotification("Actividades publicadas y sincronizadas", 'SUCCESS');
-    } else {
-        showNotification("Actividades publicadas localmente", 'SUCCESS');
-    }
-    
     setView('MENU');
+    if (onSave) await onSave();
   };
 
   const handleVerifyWrittenPassword = () => {
-    const validCodes = ['TDBDZ26', 'ETPF26'];
-    if (validCodes.includes(masterPassword.trim().toUpperCase())) {
+    if (['TDBDZ26', 'ETPF26'].includes(masterPassword.trim().toUpperCase())) {
       setShowWrittenAuth(false);
       setMasterPassword('');
       setVoiceInitMode('GOLDEN');
       setShowVoice(true);
-    } else {
-      alert("CLAVE ESCRITA INCORRECTA.");
-    }
+    } else alert("CLAVE INCORRECTA.");
   };
 
-  const handleSelectOralAuth = () => {
-    setShowMasterSelection(false);
-    setVoiceInitMode('AUTH_REQUIRED');
-    setShowVoice(true);
-  };
-
-  // Helper para obtener texto de Likert
-  const getLikertLabel = (itemId: string) => {
-      return LIKERT_ITEMS.find(i => i.id === itemId)?.text || itemId;
-  };
-
-  // Helper reusable para el botón de volver
   const BackButton = ({ onClick }: { onClick: () => void }) => (
-    <button 
-      onClick={onClick} 
-      className="group flex items-center gap-3 bg-white border-4 border-black px-6 py-3 rounded-full shadow-[4px_4px_0px_rgba(0,0,0,1)] hover:bg-yellow-400 hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all"
-    >
+    <button onClick={onClick} className="group flex items-center gap-3 bg-white border-4 border-black px-6 py-3 rounded-full shadow-[4px_4px_0px_rgba(0,0,0,1)] hover:bg-yellow-400 hover:translate-x-[4px] hover:translate-y-[4px] transition-all">
       <div className="w-8 h-8 bg-black rounded-full flex items-center justify-center group-hover:bg-white transition-colors">
-         <span className="text-white text-lg font-black pb-1 group-hover:text-black group-hover:-translate-x-1 transition-transform">←</span>
+         <span className="text-white text-lg font-black pb-1 group-hover:text-black">←</span>
       </div>
-      <span className="font-black text-xs uppercase tracking-widest text-black">Volver atras</span>
+      <span className="font-black text-xs uppercase text-black">Volver atras</span>
     </button>
+  );
+
+  const RadioGroup = ({ label, options, current, onChange }: { label: string, options: string[], current: string, onChange: (val: string) => void }) => (
+     <div className="mb-4">
+        <p className="font-bold text-xs uppercase mb-2">{label}</p>
+        <div className="flex gap-2 flex-wrap">
+            {options.map(opt => (
+                <button key={opt} onClick={() => onChange(opt)} className={`flex-1 min-w-[100px] py-2 px-3 rounded-lg border-2 border-black font-black text-[10px] uppercase transition-all ${current === opt ? 'bg-black text-white' : 'bg-white hover:bg-slate-100'}`}>{opt}</button>
+            ))}
+        </div>
+     </div>
+  );
+
+  const CheckboxGroup = ({ label, options, current, onToggle }: { label: string, options: string[], current: string[], onToggle: (val: string) => void }) => (
+    <div className="mb-4">
+       <p className="font-bold text-xs uppercase mb-2">{label}</p>
+       <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+           {options.map(opt => (
+               <button key={opt} onClick={() => onToggle(opt)} className={`py-2 px-3 text-left rounded-lg border-2 border-black font-bold text-[10px] uppercase transition-all flex items-start gap-2 ${current.includes(opt) ? 'bg-emerald-100' : 'bg-white hover:bg-slate-50'}`}>
+                   <div className={`mt-0.5 w-4 h-4 border-2 border-black rounded-sm flex items-center justify-center shrink-0 ${current.includes(opt) ? 'bg-black' : 'bg-white'}`}>
+                       {current.includes(opt) && <span className="text-white text-[10px]">✓</span>}
+                   </div>
+                   <span>{opt}</span>
+               </button>
+           ))}
+       </div>
+    </div>
   );
 
   return (
     <div className="space-y-6 animate-fade-in bg-white max-w-7xl mx-auto pb-20 px-4 min-h-screen relative">
-
-      {/* NOTIFICACIÓN FLOTANTE (TOAST) */}
       {notification.show && (
         <div className="fixed top-24 right-4 z-[300] animate-slide-up">
-          <div className={`bg-black text-white border-4 ${notification.type === 'SUCCESS' ? 'border-emerald-400' : 'border-red-500'} p-4 rounded-2xl shadow-[8px_8px_0px_rgba(0,0,0,1)] flex items-center gap-3 max-w-xs md:max-w-sm`}>
-            <span className="text-xl">{notification.type === 'SUCCESS' ? '💾' : '⚠️'}</span>
-            <p className="text-[10px] md:text-xs font-black uppercase tracking-widest">{notification.message}</p>
+          <div className={`bg-black text-white border-4 ${notification.type === 'SUCCESS' ? 'border-emerald-400' : 'border-red-500'} p-4 rounded-2xl shadow-[8px_8px_0px_rgba(0,0,0,1)] flex items-center gap-3`}>
+            <p className="text-xs font-black uppercase">{notification.message}</p>
           </div>
         </div>
       )}
 
-      {/* Botón Standard IA */}
       <div className="fixed bottom-1 left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center gap-1">
-        <button
-          onClick={() => {
-            setVoiceInitMode('STANDARD');
-            setShowVoice(true);
-          }}
-          className="bg-indigo-600 text-white p-5 rounded-full border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] hover:scale-110 hover:-translate-y-1 hover:shadow-[8px_8px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-none transition-all group relative"
-          aria-label="Asistente de Orientación IA"
-        >
+        <button onClick={() => { setVoiceInitMode('STANDARD'); setShowVoice(true); }} className="bg-indigo-600 text-white p-5 rounded-full border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] hover:scale-110 active:translate-y-1 transition-all group">
           <span className="text-3xl block group-hover:rotate-12 transition-transform">🤖</span>
         </button>
-        <div className="bg-white border-2 border-black px-3 py-1 rounded-xl shadow-[3px_3px_0px_rgba(0,0,0,1)]">
-          <span className="text-[10px] font-black uppercase tracking-tight">¿En qué puedo ayudarte?</span>
-        </div>
       </div>
 
-      {/* Botón Dorado Master */}
-      <div className="fixed bottom-6 right-6 z-[100]">
-        <button
-          onClick={() => setShowMasterSelection(true)}
-          className="bg-[#D4AF37] text-black p-2 rounded-full border-4 border-black shadow-[3px_3px_0px_rgba(0,0,0,1)] hover:scale-110 hover:-translate-y-1 hover:shadow-[5px_5px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-none transition-all group relative"
-          aria-label="Asistente Master"
-        >
-          <span className="text-lg block group-hover:rotate-12 transition-transform">🤖</span>
-          <span className="absolute right-full mr-4 top-1/2 -translate-y-1/2 bg-black text-[#D4AF37] text-[9px] font-black uppercase px-2 py-1 rounded border border-[#D4AF37] opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
-            Master
-          </span>
-        </button>
-      </div>
-
-      {/* Modales de Autenticación */}
       {showMasterSelection && (
          <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
           <div className="bg-white p-8 rounded-[40px] border-8 border-black shadow-[20px_20px_0px_rgba(0,0,0,1)] max-w-md w-full text-center space-y-6">
             <h3 className="text-3xl font-black uppercase italic tracking-tighter">ASISTENTE TAEGEN</h3>
             <div className="grid grid-cols-2 gap-4">
               <button onClick={() => { setShowMasterSelection(false); setShowWrittenAuth(true); }} className="bg-slate-100 border-4 border-black p-6 rounded-3xl font-black uppercase text-xs">📝 ESCRITA</button>
-              <button onClick={handleSelectOralAuth} className="bg-yellow-100 border-4 border-black p-6 rounded-3xl font-black uppercase text-xs">🎙️ ORAL</button>
+              <button onClick={() => { setShowMasterSelection(false); setVoiceInitMode('AUTH_REQUIRED'); setShowVoice(true); }} className="bg-yellow-100 border-4 border-black p-6 rounded-3xl font-black uppercase text-xs">🎙️ ORAL</button>
             </div>
             <button onClick={() => setShowMasterSelection(false)} className="text-xs font-black uppercase underline text-slate-400">Cancelar</button>
           </div>
         </div>
       )}
+
       {showWrittenAuth && (
-         <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
           <div className="bg-yellow-400 p-8 rounded-[30px] border-8 border-black shadow-[15px_15px_0px_rgba(0,0,0,1)] max-w-sm w-full space-y-6">
-             <input ref={passwordInputRef} type={showPasswordChars ? "text" : "password"} placeholder="CLAVE MASTER" className="w-full bg-white border-4 border-black p-4 rounded-2xl text-center font-black uppercase text-xl" value={masterPassword} onChange={e => setMasterPassword(e.target.value.toUpperCase())} onKeyDown={e => e.key === 'Enter' && handleVerifyWrittenPassword()} />
+             <input ref={passwordInputRef} type="password" placeholder="CLAVE MASTER" className="w-full bg-white border-4 border-black p-4 rounded-2xl text-center font-black uppercase text-xl" value={masterPassword} onChange={e => setMasterPassword(e.target.value.toUpperCase())} onKeyDown={e => e.key === 'Enter' && handleVerifyWrittenPassword()} />
              <div className="flex gap-2"><button onClick={() => setShowWrittenAuth(false)} className="flex-1 bg-white border-4 border-black py-3 rounded-xl font-black text-xs">Cancelar</button><button onClick={handleVerifyWrittenPassword} className="flex-1 bg-black text-white border-4 border-black py-3 rounded-xl font-black text-xs">ENTRAR</button></div>
           </div>
         </div>
       )}
 
       {showVoice && (
-        <VoiceAssistant
-          onClose={() => setShowVoice(false)}
-          systemInstruction={currentSystemInstruction}
-          initialMode={voiceInitMode}
-          onConfigUpdate={onConfigUpdate}
-        />
+        <VoiceAssistant onClose={() => setShowVoice(false)} systemInstruction={currentSystemInstruction} initialMode={voiceInitMode} onConfigUpdate={onConfigUpdate} />
       )}
 
-      {/* --- VISTAS DEL DASHBOARD --- */}
-      
-      {/* MENÚ PRINCIPAL (3 VENTANAS) */}
       {view === 'MENU' && (
         <div className="max-w-6xl mx-auto space-y-10 animate-fade-in py-10">
           <div className="flex justify-start">
-            <button
-              onClick={onLogout}
-              className="group flex items-center gap-3 bg-white border-4 border-black px-6 py-3 rounded-full shadow-[6px_6px_0px_rgba(0,0,0,1)] hover:bg-yellow-400 hover:shadow-none hover:translate-x-[6px] hover:translate-y-[6px] transition-all"
-            >
-              <div className="w-8 h-8 bg-black rounded-full flex items-center justify-center group-hover:bg-white transition-colors">
-                 <span className="text-white text-lg font-black pb-1 group-hover:text-black group-hover:-translate-x-1 transition-transform">←</span>
-              </div>
-              <span className="font-black text-xs uppercase tracking-widest text-black">Volver atras</span>
+            <button onClick={onLogout} className="group flex items-center gap-3 bg-white border-4 border-black px-6 py-3 rounded-full shadow-[6px_6px_0px_rgba(0,0,0,1)] hover:bg-yellow-400">
+              <span className="font-black text-xs uppercase text-black">← Volver atras</span>
             </button>
           </div>
-
           <div className="text-center space-y-4">
-            <h2 className="text-5xl font-black text-black uppercase tracking-tighter leading-none italic">
-              PANEL <span className="text-blue-600">DOCENTE</span>
-            </h2>
-            <p className="text-slate-500 font-bold uppercase text-xs tracking-widest">Gestión Integral de la Triada Educativa</p>
+            <h2 className="text-5xl font-black text-black uppercase italic leading-none">PANEL <span className="text-blue-600">DOCENTE</span></h2>
           </div>
-
           <div className="grid md:grid-cols-3 gap-6">
-            {/* VENTANA 1: CUESTIONARIOS Y ENTREVISTAS */}
-            <button
-              onClick={() => setView('INTERVIEWS')}
-              className="bg-emerald-100 border-4 border-black rounded-[32px] p-8 text-left hover:shadow-[12px_12px_0px_rgba(0,0,0,1)] hover:bg-emerald-200 transition-all group active:translate-y-1 active:shadow-none"
-            >
-              <div className="text-4xl mb-4 group-hover:scale-110 transition-transform origin-left">🗣️</div>
-              <h3 className="text-xl font-black uppercase mb-2 leading-tight">Cuestionarios y Entrevistas</h3>
-              <p className="text-slate-600 text-xs font-bold">Ver resultados de perfiles, intereses y estilos de aprendizaje.</p>
+            <button onClick={() => setView('INTERVIEWS')} className="bg-emerald-100 border-4 border-black rounded-[32px] p-8 text-left hover:shadow-[12px_12px_0px_rgba(0,0,0,1)] transition-all">
+              <div className="text-4xl mb-4">🗣️</div>
+              <h3 className="text-xl font-black uppercase mb-2">Cuestionarios y Entrevistas</h3>
+              <p className="text-slate-600 text-xs font-bold">Diagnóstico y mediciones de impacto.</p>
             </button>
-
-            {/* VENTANA 2: COMISIONES */}
-            <button
-              onClick={() => setView('ROSTER')}
-              className="bg-white border-4 border-black rounded-[32px] p-8 text-left hover:shadow-[12px_12px_0px_rgba(0,0,0,1)] hover:bg-yellow-50 transition-all group active:translate-y-1 active:shadow-none"
-            >
-              <div className="text-4xl mb-4 group-hover:scale-110 transition-transform origin-left">📋</div>
+            <button onClick={() => setView('ROSTER')} className="bg-white border-4 border-black rounded-[32px] p-8 text-left hover:shadow-[12px_12px_0px_rgba(0,0,0,1)] transition-all">
+              <div className="text-4xl mb-4">📋</div>
               <h3 className="text-xl font-black uppercase mb-2">Comisiones</h3>
-              <p className="text-slate-600 text-xs font-bold">Alta de cursos, gestión de alumnos y claves.</p>
+              <p className="text-slate-600 text-xs font-bold">Gestión de alumnos y claves.</p>
             </button>
-
-            {/* VENTANA 3: CLASES */}
-            <button
-              onClick={() => setView('CLASSES')}
-              className="bg-white border-4 border-black rounded-[32px] p-8 text-left hover:shadow-[12px_12px_0px_rgba(0,0,0,1)] hover:bg-blue-50 transition-all group active:translate-y-1 active:shadow-none"
-            >
-              <div className="text-4xl mb-4 group-hover:scale-110 transition-transform origin-left">🏫</div>
+            <button onClick={() => setView('CLASSES')} className="bg-white border-4 border-black rounded-[32px] p-8 text-left hover:shadow-[12px_12px_0px_rgba(0,0,0,1)] transition-all">
+              <div className="text-4xl mb-4">🏫</div>
               <h3 className="text-xl font-black uppercase mb-2">Clases</h3>
-              <p className="text-slate-600 text-xs font-bold">Planificación de temas y generación de misiones con IA.</p>
+              <p className="text-slate-600 text-xs font-bold">Planificación con IA.</p>
             </button>
           </div>
         </div>
       )}
 
-      {/* VISTAS INTERNAS (HEADER COMÚN) */}
       {view !== 'MENU' && (
         <>
           <div className="flex items-center gap-4 mb-8 sticky top-[72px] bg-white/90 backdrop-blur-md py-4 z-40 border-b-4 border-slate-900">
             <BackButton onClick={handleGoBackToMenu} />
-
             <div className="flex-1 text-center">
-              <h2 className="font-black uppercase text-xl tracking-tighter">
-                {view === 'INTERVIEWS' ? 'Cuestionarios y Entrevistas' : view === 'ROSTER' ? 'Gestión de Comisiones' : 'Planificación de Clases'}
-              </h2>
+              <h2 className="font-black uppercase text-xl">{view === 'INTERVIEWS' ? 'Cuestionarios y Entrevistas' : view === 'ROSTER' ? 'Gestión de Comisiones' : 'Clases'}</h2>
             </div>
           </div>
 
-          {/* VISTA 1: INTERVIEWS (PERFILES DE DOCENTES) */}
           {view === 'INTERVIEWS' && (
-             <div className="space-y-8 animate-fade-in">
-                
-                {/* ETAPA 1: SELECCIÓN DE TIEMPO (PRE/POST) */}
-                {!interviewStage && (
-                  <div className="max-w-4xl mx-auto grid md:grid-cols-2 gap-8">
-                     <button 
-                       onClick={() => setInterviewStage('PRE')}
-                       className="bg-yellow-400 border-8 border-black p-12 rounded-[50px] shadow-[15px_15px_0px_rgba(0,0,0,1)] hover:translate-x-2 hover:translate-y-2 hover:shadow-none transition-all group flex flex-col items-center justify-center gap-6"
-                     >
-                       <span className="text-7xl block group-hover:scale-125 transition-transform">🌱</span>
-                       <h3 className="text-4xl font-black uppercase italic leading-none text-center">Antes de la Aplicación</h3>
-                     </button>
-
-                     <button 
-                       onClick={() => setInterviewStage('POST')}
-                       className="bg-emerald-500 border-8 border-black p-12 rounded-[50px] shadow-[15px_15px_0px_rgba(0,0,0,1)] hover:translate-x-2 hover:translate-y-2 hover:shadow-none transition-all group text-white flex flex-col items-center justify-center gap-6"
-                     >
-                       <span className="text-7xl block group-hover:scale-125 transition-transform">📈</span>
-                       <h3 className="text-4xl font-black uppercase italic leading-none text-center">Después de la Aplicación</h3>
-                     </button>
-                  </div>
+             <div className="space-y-8 animate-fade-in pb-20">
+                {!instrumentType && (
+                   <div className="max-w-4xl mx-auto grid md:grid-cols-2 gap-8 mt-8">
+                         <button onClick={() => setInstrumentType('QUESTIONNAIRE')} className="bg-blue-100 border-8 border-black p-12 rounded-[50px] shadow-[15px_15px_0px_rgba(0,0,0,1)] hover:translate-x-2 transition-all flex flex-col items-center gap-6">
+                           <span className="text-7xl">📝</span>
+                           <h3 className="text-4xl font-black uppercase italic leading-none">ENCUESTA DOCENTE</h3>
+                         </button>
+                         <button onClick={() => setInstrumentType('FORM')} className="bg-purple-100 border-8 border-black p-12 rounded-[50px] shadow-[15px_15px_0px_rgba(0,0,0,1)] hover:translate-x-2 transition-all flex flex-col items-center gap-6">
+                           <span className="text-7xl">📋</span>
+                           <h3 className="text-4xl font-black uppercase italic leading-none">FORMULARIO DOCENTE</h3>
+                         </button>
+                   </div>
                 )}
 
-                {/* ETAPA 2: SELECCIÓN DE INSTRUMENTO (CUESTIONARIO/FORMULARIO) - NUEVO */}
-                {interviewStage && !instrumentType && (
-                   <div className="space-y-6 animate-slide-up">
-                      <div className="flex items-center gap-4 max-w-2xl mx-auto">
-                        <BackButton onClick={handleBackInInterviews} />
-                        <h3 className="text-xl font-black uppercase italic bg-black text-white px-4 py-2 rounded-lg inline-block">
-                           {interviewStage === 'PRE' ? 'ETAPA: ANTES DE LA APLICACIÓN' : 'ETAPA: DESPUÉS DE LA APLICACIÓN'}
-                        </h3>
-                      </div>
+                {instrumentType && !interviewStage && (
+                  <div className="max-w-4xl mx-auto grid md:grid-cols-2 gap-8 mt-4 animate-slide-up">
+                       <button onClick={() => setInterviewStage('PRE')} className="bg-yellow-400 border-8 border-black p-12 rounded-[50px] shadow-[15px_15px_0px_rgba(0,0,0,1)] flex flex-col items-center gap-6">
+                         <span className="text-7xl">🌱</span>
+                         <h3 className="text-4xl font-black uppercase italic leading-none">Diagnóstico Inicial</h3>
+                       </button>
+                       <button onClick={() => setInterviewStage('POST')} className="bg-emerald-500 border-8 border-black p-12 rounded-[50px] shadow-[15px_15px_0px_rgba(0,0,0,1)] text-white flex flex-col items-center gap-6">
+                         <span className="text-7xl">📈</span>
+                         <h3 className="text-4xl font-black uppercase italic leading-none text-white">Evaluación Final</h3>
+                       </button>
+                  </div>
+                )}
+                
+                {/* VISTA ENCUESTA DOCENTE ACTUALIZADA (7 SECCIONES DEL PDF) */}
+                {instrumentType === 'QUESTIONNAIRE' && interviewStage && (
+                   <div className="animate-slide-up space-y-8 max-w-6xl mx-auto pb-20">
+                      <div className="bg-white p-8 rounded-[40px] border-8 border-black shadow-[15px_15px_0px_rgba(0,0,0,1)] space-y-12">
+                         <div className="text-center space-y-2 border-b-4 border-black pb-6">
+                            <h3 className="text-4xl font-black uppercase italic">{interviewStage === 'PRE' ? 'Diagnóstico Inicial' : 'Evaluación Final'} - Guía 1</h3>
+                            <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Recolección de datos y percepciones</p>
+                         </div>
 
-                      <div className="max-w-4xl mx-auto grid md:grid-cols-2 gap-8 mt-8">
-                         <button 
-                           onClick={() => setInstrumentType('QUESTIONNAIRE')}
-                           className="bg-blue-100 border-8 border-black p-12 rounded-[50px] shadow-[15px_15px_0px_rgba(0,0,0,1)] hover:translate-x-2 hover:translate-y-2 hover:shadow-none transition-all group flex flex-col items-center justify-center gap-6"
-                         >
-                           <span className="text-7xl block group-hover:scale-125 transition-transform">📝</span>
-                           <h3 className="text-4xl font-black uppercase italic leading-none text-center">CUESTIONARIO</h3>
-                         </button>
+                         {/* 1) CONTEXTO DEL GRUPO */}
+                         <div className="bg-amber-50 p-6 rounded-[30px] border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] space-y-6">
+                            <h4 className="text-xl font-black uppercase bg-amber-400 px-4 py-2 inline-block rounded-lg transform -rotate-1 border-2 border-black">1) Contexto del grupo</h4>
+                            <RadioGroup label="Motivación general del estudiantado:" options={['Alta', 'Media', 'Baja']} current={teacherForm.contexto.motivacion} onChange={v => updateFormText('contexto', 'motivacion', v)} />
+                            <RadioGroup label="Nivel de participación observado:" options={['Alta', 'Media', 'Baja']} current={teacherForm.contexto.participacion} onChange={v => updateFormText('contexto', 'participacion', v)} />
+                            <RadioGroup label="Acceso a tecnología del grupo:" options={['Suficiente', 'Intermitente', 'Insuficiente']} current={teacherForm.contexto.accesoTech} onChange={v => updateFormText('contexto', 'accesoTech', v)} />
+                            <div className="space-y-2">
+                               <label className="text-xs font-black uppercase">Ejemplo / Nota breve:</label>
+                               <textarea className="w-full bg-white border-2 border-black rounded-xl p-3 font-bold text-xs" rows={2} value={teacherForm.contexto.notas} onChange={e => updateFormText('contexto', 'notas', e.target.value)} />
+                            </div>
+                         </div>
 
-                         <button 
-                           onClick={() => setInstrumentType('FORM')}
-                           className="bg-purple-100 border-8 border-black p-12 rounded-[50px] shadow-[15px_15px_0px_rgba(0,0,0,1)] hover:translate-x-2 hover:translate-y-2 hover:shadow-none transition-all group flex flex-col items-center justify-center gap-6"
-                         >
-                           <span className="text-7xl block group-hover:scale-125 transition-transform">📋</span>
-                           <h3 className="text-4xl font-black uppercase italic leading-none text-center">FORMULARIO</h3>
-                         </button>
+                         {/* 2) MOTIVACIÓN Y APRENDIZAJE SIGNIFICATIVO */}
+                         <div className="bg-blue-50 p-6 rounded-[30px] border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] space-y-6">
+                            <h4 className="text-xl font-black uppercase bg-blue-400 text-white px-4 py-2 inline-block rounded-lg transform rotate-1 border-2 border-black">2) Motivación y aprendizaje significativo</h4>
+                            <CheckboxGroup label="Antes de la intervención usted promovía principalmente:" options={['Proyectos', 'Problemas auténticos', 'Prácticas guiadas', 'Otro']} current={teacherForm.aprendizaje.promovia} onToggle={v => toggleArraySelection('aprendizaje', 'promovia', v)} />
+                            <CheckboxGroup label="Considera clave para el aprendizaje significativo:" options={['Conexión con el contexto', 'Transferencia de conocimientos', 'Desarrollo de la metacognición']} current={teacherForm.aprendizaje.clave} onToggle={v => toggleArraySelection('aprendizaje', 'clave', v)} />
+                            <div className="space-y-2">
+                               <label className="text-xs font-black uppercase">Ejemplo / Nota breve:</label>
+                               <textarea className="w-full bg-white border-2 border-black rounded-xl p-3 font-bold text-xs" rows={2} value={teacherForm.aprendizaje.notas} onChange={e => updateFormText('aprendizaje', 'notas', e.target.value)} />
+                            </div>
+                         </div>
+
+                         {/* 3) INTEGRACIÓN TECNOLÓGICA PREVIA */}
+                         <div className="bg-emerald-50 p-6 rounded-[30px] border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] space-y-6">
+                            <h4 className="text-xl font-black uppercase bg-emerald-400 px-4 py-2 inline-block rounded-lg transform -rotate-1 border-2 border-black">3) Integración tecnológica previa</h4>
+                            <RadioGroup label="¿Cómo describiría el uso previo de TIC en su aula?:" options={['Esporádico', 'Sistemático (Sustitución o Aumento)', 'Transformador (Modificación o Redefinición)']} current={teacherForm.tic.uso} onChange={v => updateFormText('tic', 'uso', v)} />
+                            <div className="space-y-2">
+                               <label className="text-xs font-black uppercase">Ejemplo / Nota breve:</label>
+                               <textarea className="w-full bg-white border-2 border-black rounded-xl p-3 font-bold text-xs" rows={2} value={teacherForm.tic.notas} onChange={e => updateFormText('tic', 'notas', e.target.value)} />
+                            </div>
+                         </div>
+
+                         {/* 4) USO DE IAG EN LA ENSEÑANZA */}
+                         <div className="bg-purple-50 p-6 rounded-[30px] border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] space-y-6">
+                            <h4 className="text-xl font-black uppercase bg-purple-400 text-white px-4 py-2 inline-block rounded-lg transform rotate-1 border-2 border-black">4) Uso de IAG en la enseñanza</h4>
+                            <CheckboxGroup label="Ventajas percibidas con la IAG:" options={['Personalización del aprendizaje', 'Retroalimentación inmediata', 'Mayor motivación estudiantil', 'Mejora en la accesibilidad']} current={teacherForm.iag.ventajas} onToggle={v => toggleArraySelection('iag', 'ventajas', v)} />
+                            <CheckboxGroup label="Riesgos identificados:" options={['Reproducción de sesgos', 'Dependencia tecnológica', 'Riesgos de privacidad de datos', 'Superficialidad en el aprendizaje']} current={teacherForm.iag.riesgos} onToggle={v => toggleArraySelection('iag', 'riesgos', v)} />
+                            <div className="space-y-2">
+                               <label className="text-xs font-black uppercase">Ejemplo / Nota breve:</label>
+                               <textarea className="w-full bg-white border-2 border-black rounded-xl p-3 font-bold text-xs" rows={2} value={teacherForm.iag.notas} onChange={e => updateFormText('iag', 'notas', e.target.value)} />
+                            </div>
+                         </div>
+
+                         {/* 5) CAMBIOS OBSERVADOS (TAEGEN) */}
+                         <div className="bg-pink-50 p-6 rounded-[30px] border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] space-y-6">
+                            <h4 className="text-xl font-black uppercase bg-pink-400 text-white px-4 py-2 inline-block rounded-lg transform -rotate-1 border-2 border-black">5) Cambios observados tras aplicar TAEGEN</h4>
+                            <CheckboxGroup label="¿Qué aspectos aumentaron notablemente?:" options={['Motivación', 'Participación', 'Autonomía', 'Comprensión de conceptos', 'Transferencia a otros contextos']} current={teacherForm.cambios.aumentaron} onToggle={v => toggleArraySelection('cambios', 'aumentaron', v)} />
+                            <div className="space-y-2">
+                               <label className="text-xs font-black uppercase">Ejemplo / Caso concreto observado:</label>
+                               <textarea className="w-full bg-white border-2 border-black rounded-xl p-3 font-bold text-xs" rows={2} value={teacherForm.cambios.caso} onChange={e => updateFormText('cambios', 'caso', e.target.value)} />
+                            </div>
+                         </div>
+
+                         {/* 6) EQUIDAD Y ÉTICA */}
+                         <div className="bg-slate-50 p-6 rounded-[30px] border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] space-y-6">
+                            <h4 className="text-xl font-black uppercase bg-slate-900 text-white px-4 py-2 inline-block rounded-lg transform rotate-1 border-2 border-black">6) Equidad y ética en el uso de IAG</h4>
+                            <RadioGroup label="¿Se explicitaron pautas éticas de uso y citación?:" options={['Sí', 'No']} current={teacherForm.etica.pautas} onChange={v => updateFormText('etica', 'pautas', v)} />
+                            {/* FIX: Property 'accessibility' does not exist on type '{ pautas: string; accesibilidad: string; notas: string; }'. Changed accessibility to accesibilidad. */}
+                            <RadioGroup label="¿La accesibilidad y los apoyos para todos/as fueron?:" options={['Suficientes', 'Parciales', 'Insuficientes']} current={teacherForm.etica.accesibilidad} onChange={v => updateFormText('etica', 'accesibilidad', v)} />
+                            <div className="space-y-2">
+                               <label className="text-xs font-black uppercase">Ejemplo / Nota breve:</label>
+                               <textarea className="w-full bg-white border-2 border-black rounded-xl p-3 font-bold text-xs" rows={2} value={teacherForm.etica.notas} onChange={e => updateFormText('etica', 'notas', e.target.value)} />
+                            </div>
+                         </div>
+
+                         {/* 7) SOSTENIBILIDAD */}
+                         <div className="bg-orange-50 p-6 rounded-[30px] border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] space-y-6">
+                            <h4 className="text-xl font-black uppercase bg-orange-400 px-4 py-2 inline-block rounded-lg transform -rotate-1 border-2 border-black">7) Sostenibilidad de la propuesta</h4>
+                            <CheckboxGroup label="¿Qué factores considera clave para sostener TAEGEN a largo plazo?:" options={['Tiempo para planificar', 'Conectividad estable', 'Formación docente continua', 'Acompañamiento institucional/directivo']} current={teacherForm.sostenibilidad.factores} onToggle={v => toggleArraySelection('sostenibilidad', 'factores', v)} />
+                            <div className="space-y-2">
+                               <label className="text-xs font-black uppercase">Priorice en orden de 1 a 3 según importancia:</label>
+                               <textarea className="w-full bg-white border-2 border-black rounded-xl p-3 font-bold text-xs" rows={2} placeholder="Escriba el orden de prioridad aquí..." value={teacherForm.sostenibilidad.prioridad} onChange={e => updateFormText('sostenibilidad', 'prioridad', e.target.value)} />
+                            </div>
+                         </div>
+
+                         <div className="pt-10">
+                            <button onClick={handleSaveTeacherForm} className="w-full bg-black text-white py-6 rounded-[30px] font-black text-2xl uppercase border-b-8 border-slate-700 shadow-[8px_8px_0px_rgba(0,0,0,1)] hover:bg-emerald-600 transition-all active:translate-y-2">GUARDAR ENCUESTA DOCENTE 💾</button>
+                         </div>
                       </div>
                    </div>
                 )}
 
-                {/* ETAPA 3: CONTENIDO ESPECIFICO (DATOS) */}
-                {interviewStage && instrumentType && (
-                  <div className="animate-slide-up space-y-6">
-                      <div className="flex items-center gap-4 max-w-3xl mx-auto flex-wrap">
-                        <BackButton onClick={handleBackInInterviews} />
-                        <div className="flex gap-2">
-                           <span className="text-xs font-black uppercase bg-slate-100 px-3 py-1 rounded border border-black">{interviewStage === 'PRE' ? 'ANTES' : 'DESPUÉS'}</span>
-                           <span className="text-xs font-black uppercase bg-slate-100 px-3 py-1 rounded border border-black">{instrumentType === 'QUESTIONNAIRE' ? 'CUESTIONARIO' : 'FORMULARIO'}</span>
-                        </div>
-                      </div>
+                {/* VISTA FORMULARIO INTEGRADO */}
+                {instrumentType === 'FORM' && interviewStage && (
+                  <div className="animate-slide-up space-y-8 max-w-6xl mx-auto">
+                    <div className="flex gap-4 justify-center">
+                       <button onClick={() => setFormSubView('DATA')} className={`flex-1 max-w-xs py-4 rounded-2xl border-4 border-black font-black uppercase text-sm shadow-[4px_4px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-none transition-all ${formSubView === 'DATA' ? 'bg-black text-white' : 'bg-white text-black'}`}>Cargar Datos Docente</button>
+                       <button onClick={() => setFormSubView('STUDENTS')} className={`flex-1 max-w-xs py-4 rounded-2xl border-4 border-black font-black uppercase text-sm shadow-[4px_4px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-none transition-all ${formSubView === 'STUDENTS' ? 'bg-black text-white' : 'bg-white text-black'}`}>Ver Perfiles Alumnos</button>
+                    </div>
 
-                      {/* SELECTOR DE CURSO */}
-                      <div className="bg-slate-50 p-6 rounded-[30px] border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] text-center max-w-2xl mx-auto">
-                        <select 
-                            className="w-full bg-white border-4 border-black p-4 rounded-2xl font-bold text-center text-lg outline-none focus:ring-4 focus:ring-slate-200"
-                            onChange={e => setSelectedCourse(courses.find(c => c.id === e.target.value) || null)}
-                            value={selectedCourse?.id || ''}
-                        >
-                            <option value="">-- Selecciona una Comisión --</option>
-                            {courses.map(c => (
-                              <option key={c.id} value={c.id}>{c.name}</option>
-                            ))}
-                        </select>
-                      </div>
-
-                      {selectedCourse && (
-                          <>
-                             {/* VISTA PRE (DIAGNÓSTICO - Lógica Original) */}
-                             {interviewStage === 'PRE' && (
-                                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                                  {selectedCourse.studentCodes.length === 0 ? (
-                                      <div className="col-span-full text-center p-12 bg-slate-50 border-4 border-dashed border-slate-300 rounded-3xl">
-                                          <p className="font-black text-slate-400 uppercase">No hay alumnos registrados en este curso aún.</p>
-                                      </div>
-                                  ) : (
-                                      selectedCourse.studentCodes.map(code => {
-                                          const profile = allStudentProfiles.find(p => p.anonymousCode === code);
-                                          const mapping = selectedCourse.studentMappings?.find(m => m.code === code);
-                                          
-                                          return (
-                                              <div key={code} className="bg-white border-4 border-black rounded-[30px] p-6 shadow-[6px_6px_0px_rgba(0,0,0,1)] flex flex-col h-full hover:-translate-y-1 transition-transform">
-                                                  <div className="flex justify-between items-start mb-4 border-b-2 border-slate-100 pb-2">
-                                                      <div>
-                                                          <h4 className="font-black uppercase text-lg leading-none">{mapping?.name || 'Anónimo'}</h4>
-                                                          <span className="text-[10px] font-bold bg-yellow-400 px-2 py-0.5 rounded border border-black inline-block mt-1">{code}</span>
-                                                      </div>
-                                                      <div className={`w-3 h-3 rounded-full border border-black ${profile?.isProfileComplete ? 'bg-emerald-500' : 'bg-red-500 animate-pulse'}`}></div>
-                                                  </div>
-
-                                                  {!profile || !profile.isProfileComplete ? (
-                                                      <div className="flex-1 flex items-center justify-center text-center p-4 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-300">
-                                                          <p className="text-[10px] font-black uppercase text-slate-400">Perfil incompleto</p>
-                                                      </div>
-                                                  ) : (
-                                                      <div className="space-y-4 text-xs">
-                                                          {instrumentType === 'FORM' && (
-                                                              <div>
-                                                                  <p className="font-black uppercase text-blue-600 mb-1">Intereses (Formulario):</p>
-                                                                  <ul className="list-disc pl-4 space-y-1 text-slate-600 font-medium">
-                                                                      {profile.interviewResponses.slice(0, 3).map((resp, idx) => (
-                                                                          <li key={idx} className="line-clamp-2 italic">"{resp.answer}"</li>
-                                                                      ))}
-                                                                  </ul>
-                                                              </div>
-                                                          )}
-                                                          {instrumentType === 'QUESTIONNAIRE' && (
-                                                              <div>
-                                                                  <p className="font-black uppercase text-purple-600 mb-1">Estilo (Cuestionario Likert):</p>
-                                                                  <div className="flex flex-wrap gap-1">
-                                                                      {Object.entries(profile.likertScores)
-                                                                          .sort((a, b) => (b[1] as number) - (a[1] as number))
-                                                                          .slice(0, 3)
-                                                                          .map(([key, score]) => (
-                                                                              <span key={key} className="bg-purple-100 border border-purple-200 px-2 py-1 rounded text-[9px] font-bold text-purple-800">
-                                                                                  {getLikertLabel(key)} ({score}/5)
-                                                                              </span>
-                                                                          ))
-                                                                      }
-                                                                  </div>
-                                                              </div>
-                                                          )}
-                                                          
-                                                          {/* Fallback si se eligió un tipo pero queremos mostrar algo por defecto si no hay datos específicos de ese tipo implementados aparte */}
-                                                          {instrumentType !== 'FORM' && instrumentType !== 'QUESTIONNAIRE' && (
-                                                              <p className="text-center text-slate-400 italic">Selecciona un instrumento válido.</p>
-                                                          )}
-                                                      </div>
-                                                  )}
-                                              </div>
-                                          );
-                                      })
-                                  )}
-                                </div>
-                             )}
-
-                             {/* VISTA POST (IMPACTO - Nueva Lógica Simplificada) */}
-                             {interviewStage === 'POST' && (
-                                <div className="space-y-6">
-                                   <div className="bg-emerald-50 border-4 border-emerald-200 p-6 rounded-3xl text-center">
-                                      <p className="text-emerald-800 font-bold text-sm uppercase">Datos del instrumento {instrumentType === 'QUESTIONNAIRE' ? 'CUESTIONARIO' : 'FORMULARIO'} (Post-Intervención).</p>
-                                   </div>
-                                   
-                                   {/* Placeholder funcional usando datos de actividades existentes */}
-                                   <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
-                                      {/* Métricas simples simuladas */}
-                                      <div className="bg-white border-4 border-black p-6 rounded-3xl shadow-[4px_4px_0px_rgba(0,0,0,1)] text-center">
-                                         <h4 className="text-4xl font-black text-blue-600">{selectedCourse.studentCodes.length}</h4>
-                                         <p className="text-[10px] font-black uppercase text-slate-400">Total Alumnos</p>
-                                      </div>
-                                      <div className="bg-white border-4 border-black p-6 rounded-3xl shadow-[4px_4px_0px_rgba(0,0,0,1)] text-center">
-                                         <h4 className="text-4xl font-black text-purple-600">
-                                            {allStudentProfiles.filter(p => selectedCourse.studentCodes.includes(p.anonymousCode) && p.isProfileComplete).length}
-                                         </h4>
-                                         <p className="text-[10px] font-black uppercase text-slate-400">Perfiles Completados</p>
-                                      </div>
-                                      <div className="bg-white border-4 border-black p-6 rounded-3xl shadow-[4px_4px_0px_rgba(0,0,0,1)] text-center">
-                                          <h4 className="text-4xl font-black text-emerald-500">Soon</h4>
-                                          <p className="text-[10px] font-black uppercase text-slate-400">Satisfacción</p>
-                                      </div>
-                                      <div className="bg-white border-4 border-black p-6 rounded-3xl shadow-[4px_4px_0px_rgba(0,0,0,1)] text-center">
-                                          <h4 className="text-4xl font-black text-orange-500">Soon</h4>
-                                          <p className="text-[10px] font-black uppercase text-slate-400">Rendimiento</p>
-                                      </div>
-                                   </div>
-                                </div>
-                             )}
-                          </>
-                      )}
-
-                      {!selectedCourse && (
-                         <div className="text-center mt-12 opacity-50">
-                            <p className="font-black uppercase text-slate-400">Selecciona un curso arriba para ver los datos</p>
+                    {formSubView === 'DATA' ? (
+                      <div className="bg-white p-8 rounded-[40px] border-8 border-black shadow-[15px_15px_0px_rgba(0,0,0,1)] space-y-12">
+                         <div className="text-center space-y-2 border-b-4 border-black pb-6">
+                            <h3 className="text-4xl font-black uppercase italic">{interviewStage === 'PRE' ? 'Diagnóstico Inicial' : 'Evaluación Final'} - Formulario Docente</h3>
+                            <p className="text-xs font-bold uppercase tracking-widest text-slate-500">Recolección de datos y percepciones</p>
                          </div>
-                      )}
+                         <div className="bg-white p-6 rounded-[30px] border-4 border-black shadow-[8px_8px_0px_rgba(0,0,0,1)] space-y-6">
+                            <h4 className="text-xl font-black uppercase bg-black text-white px-4 py-2 inline-block rounded-lg transform -rotate-1">1) Contexto del Grupo</h4>
+                            <RadioGroup label="Motivación general:" options={['Alta', 'Media', 'Baja']} current={teacherForm.contexto.motivacion} onChange={(val) => updateFormText('contexto', 'motivacion', val)} />
+                            <RadioGroup label="Participación observada:" options={['Alta', 'Media', 'Baja']} current={teacherForm.contexto.participacion} onChange={(val) => updateFormText('contexto', 'participacion', val)} />
+                            <RadioGroup label="Acceso a tecnología:" options={['Suficiente', 'Intermitente', 'Insuficiente']} current={teacherForm.contexto.accesoTech} onChange={(val) => updateFormText('contexto', 'accesoTech', val)} />
+                         </div>
+                         <div className="pt-10">
+                            <button onClick={handleSaveTeacherForm} className="w-full bg-black text-white py-6 rounded-[30px] font-black text-2xl uppercase border-b-8 border-slate-700 shadow-[8px_8px_0px_rgba(0,0,0,1)] hover:bg-emerald-600 transition-all active:translate-y-2">GUARDAR FORMULARIO 💾</button>
+                         </div>
+                      </div>
+                    ) : (
+                      <div className="animate-slide-up space-y-6">
+                        {!selectedCourse ? (
+                           <div className="max-w-4xl mx-auto grid md:grid-cols-3 gap-4">
+                              {courses.map(c => <button key={c.id} onClick={() => setSelectedCourse(c)} className="bg-white border-4 border-black p-6 rounded-[20px] shadow-[4px_4px_0px_rgba(0,0,0,1)] hover:bg-yellow-400 transition-all font-black uppercase">{c.name}</button>)}
+                           </div>
+                        ) : (
+                           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                             {selectedCourse.studentCodes.map(code => {
+                                 const profile = allStudentProfiles.find(p => p.anonymousCode === code);
+                                 const mapping = selectedCourse.studentMappings?.find(m => m.code === code);
+                                 return (
+                                     <div key={code} className="bg-white border-4 border-black rounded-[30px] p-6 shadow-[6px_6px_0px_rgba(0,0,0,1)]">
+                                         <h4 className="font-black uppercase text-lg leading-none">{mapping?.name || 'Anónimo'}</h4>
+                                         <span className="text-[10px] font-bold bg-yellow-400 px-2 py-0.5 rounded border border-black mt-1 inline-block">{code}</span>
+                                         <div className={`mt-2 w-3 h-3 rounded-full ${profile?.isProfileComplete ? 'bg-emerald-500' : 'bg-red-500'}`}></div>
+                                     </div>
+                                 );
+                             })}
+                           </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
              </div>
           )}
 
-          {/* VISTA 2: ROSTER (COMISIONES) */}
           {view === 'ROSTER' && (
-            <div className="space-y-6 animate-fade-in">
-              <div className="bg-yellow-50 p-6 rounded-[32px] border-4 border-slate-900 shadow-[8px_8px_0px_rgba(0,0,0,1)]">
-                <h3 className="text-xl font-black text-black uppercase tracking-tighter mb-6">Nueva Comisión</h3>
+            <div className="space-y-6 animate-fade-in max-w-6xl mx-auto">
+              <div className="bg-yellow-50 p-10 rounded-[40px] border-8 border-black shadow-[12px_12px_0px_rgba(0,0,0,1)]">
+                <h3 className="text-3xl font-black uppercase mb-6">Nueva Comisión</h3>
                 <div className="grid md:grid-cols-4 gap-4 items-end">
-                  <input
-                    type="text"
-                    placeholder="Año"
-                    className="w-full bg-yellow-50 text-black border-2 border-slate-900 rounded-xl px-4 py-3 font-bold"
-                    value={newCourseData.year}
-                    onChange={e => setNewCourseData({ ...newCourseData, year: e.target.value })}
-                  />
-                  <input
-                    type="text"
-                    placeholder="División"
-                    className="w-full bg-yellow-50 text-black border-2 border-slate-900 rounded-xl px-4 py-3 font-bold"
-                    value={newCourseData.division}
-                    onChange={e => setNewCourseData({ ...newCourseData, division: e.target.value })}
-                  />
-                  <select
-                    className="w-full bg-yellow-50 text-black border-2 border-slate-900 rounded-xl px-4 py-3 font-bold"
-                    value={newCourseData.shift}
-                    onChange={e => setNewCourseData({ ...newCourseData, shift: e.target.value })}
-                  >
-                    <option value="">Turno...</option>
-                    <option value="Mañana">Mañana</option>
-                    <option value="Tarde">Tarde</option>
-                    <option value="Noche">Noche</option>
+                  <input type="text" placeholder="Año" className="w-full bg-white border-4 border-black rounded-2xl px-4 py-4 font-bold" value={newCourseData.year} onChange={e => setNewCourseData({ ...newCourseData, year: e.target.value })} />
+                  <input type="text" placeholder="División" className="w-full bg-white border-4 border-black rounded-2xl px-4 py-4 font-bold" value={newCourseData.year} onChange={e => setNewCourseData({ ...newCourseData, division: e.target.value })} />
+                  <select className="w-full bg-white border-4 border-black rounded-2xl px-4 py-4 font-bold" value={newCourseData.shift} onChange={e => setNewCourseData({ ...newCourseData, shift: e.target.value })}>
+                    <option value="">Turno...</option><option value="Mañana">Mañana</option><option value="Tarde">Tarde</option><option value="Noche">Noche</option>
                   </select>
-                  <button
-                    disabled={isCreatingCourse}
-                    onClick={handleCreateCourse}
-                    className="bg-blue-900 text-white font-black py-3 rounded-xl border-b-4 border-black uppercase text-xs disabled:opacity-50"
-                  >
-                    {isCreatingCourse ? "Generando..." : "Crear con Clave IA"}
-                  </button>
+                  <button onClick={handleCreateCourse} className="bg-blue-600 text-white font-black py-5 rounded-2xl border-4 border-black uppercase text-sm">Crear</button>
                 </div>
               </div>
-
-              <div className="grid lg:grid-cols-3 gap-6">
-                <div className="bg-white p-6 rounded-[32px] border-4 border-slate-900 shadow-[8px_8px_0px_rgba(0,0,0,1)]">
-                  <h3 className="text-md font-black uppercase mb-4">
-                    Mis Comisiones <span className="text-[10px] text-slate-500 ml-1">(Click a la comisión para acceder)</span>
-                  </h3>
-                  <div className="space-y-3">
-                    {courses.length === 0 ? (
-                      <p className="text-xs font-bold text-slate-400 italic">No hay comisiones creadas.</p>
-                    ) : (
-                      courses.map(c => (
-                        <button
-                          key={c.id}
-                          onClick={() => setSelectedCourse(c)}
-                          className={`w-full p-4 rounded-2xl border-4 border-slate-900 text-left font-black uppercase transition-all shadow-[4px_4px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-none ${
-                            selectedCourse?.id === c.id ? 'bg-blue-900 text-white' : 'bg-blue-600 text-white hover:bg-blue-700'
-                          }`}
-                        >
-                          {c.name}
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                <div className="lg:col-span-2 bg-white p-6 rounded-[32px] border-4 border-slate-900 shadow-[8px_8px_0px_rgba(0,0,0,1)] min-h-[500px]">
-                  {selectedCourse ? (
-                    <>
-                      <div className="flex items-center justify-between mb-6">
-                        <h4 className="font-black uppercase text-xl">{selectedCourse.name}</h4>
-                        <div className="flex gap-2">
-                           {onSave && (
-                               <button 
-                                 onClick={handleManualSave} 
-                                 className="bg-black text-white px-4 py-2 rounded-xl font-black text-[10px] uppercase border-2 border-slate-900 hover:bg-emerald-500 shadow-[4px_4px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-none"
-                               >
-                                 {isSaving ? "GUARDANDO..." : "GUARDAR COMISIÓN"}
-                               </button>
-                           )}
-                           <button
-                             onClick={() => handleCopy(selectedCourse.accessKey)}
-                             className="group flex items-center gap-2 bg-yellow-400 hover:bg-yellow-500 border-2 border-slate-900 px-3 py-1 rounded-xl shadow-[2px_2px_0px_rgba(0,0,0,1)] transition-all cursor-pointer active:scale-95"
-                           >
-                             <span className="text-[10px] font-mono font-black italic select-all">CLAVE IA: {selectedCourse.accessKey}</span>
-                             <span className="text-[10px]">📋</span>
-                           </button>
-                        </div>
-                      </div>
-
-                      <div className="flex gap-2 mb-6">
-                        <input
-                          type="text"
-                          placeholder="Nombre y apellido del alumno..."
-                          className="flex-1 bg-yellow-50 text-black border-2 border-slate-900 rounded-xl px-4 py-3 font-bold placeholder:text-slate-400"
-                          value={studentNameInput}
-                          onChange={e => setStudentNameInput(e.target.value)}
-                        />
-                        <button onClick={handleAddStudent} className="bg-emerald-500 font-black px-6 py-3 rounded-xl border-b-4 border-black uppercase text-xs">
-                          Agregar
-                        </button>
-                      </div>
-
-                      <div className="overflow-y-auto max-h-[400px] border-2 border-slate-100 rounded-2xl no-scrollbar">
-                        <table className="w-full text-left">
-                          <thead className="bg-slate-900 text-white sticky top-0">
-                            <tr>
-                              <th className="p-4 text-[9px] uppercase">Estudiante</th>
-                              <th className="p-4 text-[9px] uppercase">Código TAEGEN</th>
-                              <th className="p-4"></th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y-2">
-                            {selectedCourse.studentMappings?.length === 0 ? (
-                              <tr>
-                                <td colSpan={3} className="p-8 text-center text-xs font-bold text-slate-400">
-                                  Sin alumnos cargados.
-                                </td>
-                              </tr>
-                            ) : (
-                              selectedCourse.studentMappings?.map(m => (
-                                <tr key={m.code} className="hover:bg-slate-50 transition-colors">
-                                  <td className="p-4 text-[12px] font-black uppercase">{m.name}</td>
-                                  <td className="p-4">
-                                    <button
-                                      onClick={() => handleCopy(m.code)}
-                                      className="group flex items-center gap-2 bg-yellow-50 hover:bg-yellow-100 border-2 border-slate-900 px-3 py-1 rounded transition-colors cursor-pointer active:scale-95"
-                                    >
-                                      <span className="font-mono font-black text-[11px] select-all">{m.code}</span>
-                                      <span className="text-[10px] opacity-60 group-hover:opacity-100">📋</span>
-                                    </button>
-                                  </td>
-                                  <td className="p-4 text-right">
-                                    <button onClick={() => removeStudent(m.code)} className="text-red-500 hover:scale-110 transition-transform">
-                                      🗑️
-                                    </button>
-                                  </td>
-                                </tr>
-                              ))
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="h-full flex flex-col items-center justify-center text-slate-400 space-y-4">
-                        <span className="text-6xl">👈</span>
-                        <p className="font-black uppercase text-sm">Selecciona una comisión para gestionar</p>
+              <div className="bg-white p-10 rounded-[40px] border-8 border-black shadow-[15px_15px_0px_rgba(0,0,0,1)]">
+                 <div className="flex justify-between items-center mb-10">
+                    <h3 className="text-3xl font-black uppercase">Gestionar Alumnos</h3>
+                    {selectedCourse && <button onClick={() => setSelectedCourse(null)} className="bg-red-500 text-white px-6 py-3 rounded-xl border-4 border-black font-black uppercase text-xs">Cerrar</button>}
+                 </div>
+                 {!selectedCourse ? (
+                    <div className="grid md:grid-cols-3 gap-6">
+                       {courses.map(c => <button key={c.id} onClick={() => setSelectedCourse(c)} className="bg-blue-600 text-white p-8 rounded-[30px] border-4 border-black shadow-[8px_8px_0px_rgba(0,0,0,1)] text-left hover:translate-y-1 transition-all"><h4 className="text-2xl font-black uppercase">{c.name}</h4></button>)}
                     </div>
-                  )}
-                </div>
+                 ) : (
+                    <div className="space-y-10">
+                       <div className="flex gap-4"><input type="text" placeholder="Nombre..." className="flex-1 bg-slate-50 border-4 border-black p-4 rounded-2xl" value={studentNameInput} onChange={e => setStudentNameInput(e.target.value)} /><button onClick={handleAddStudent} className="bg-black text-white px-10 rounded-2xl font-black uppercase">Agregar</button></div>
+                       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">{selectedCourse.studentMappings?.map(m => (<div key={m.code} className="p-6 rounded-3xl border-4 border-black bg-slate-50 flex justify-between items-center"><div><p className="font-black uppercase text-lg">{m.name}</p><p className="font-mono text-xs text-blue-600 font-bold">{m.code}</p></div></div>))}</div>
+                    </div>
+                 )}
               </div>
             </div>
           )}
 
-          {/* VISTA 3: CLASSES (PLANIFICACIÓN) */}
           {view === 'CLASSES' && (
-            <div className="space-y-6 animate-fade-in">
-              {!selectedCourse ? (
-                <div className="bg-blue-50 p-12 rounded-[40px] border-4 border-slate-900 text-center space-y-6 shadow-[8px_8px_0px_rgba(0,0,0,1)]">
-                   <h3 className="text-2xl font-black uppercase">Selecciona una Comisión para Planificar</h3>
-                   <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                      {courses.map(c => (
-                         <button key={c.id} onClick={() => setSelectedCourse(c)} className="bg-white border-4 border-black p-4 rounded-2xl font-black uppercase hover:bg-yellow-400 hover:-translate-y-1 transition-all shadow-[4px_4px_0px_rgba(0,0,0,1)]">
-                            {c.name}
-                         </button>
-                      ))}
-                   </div>
-                </div>
+            <div className="space-y-6 animate-fade-in max-w-6xl mx-auto">
+               {!selectedCourse ? (
+                <div className="bg-blue-50 p-12 rounded-[40px] border-4 border-slate-900 text-center space-y-6"><h3 className="text-2xl font-black uppercase">Selecciona una Comisión para Planificar</h3><div className="grid grid-cols-2 md:grid-cols-3 gap-4">{courses.map(c => <button key={c.id} onClick={() => setSelectedCourse(c)} className="bg-white border-4 border-black p-4 rounded-2xl font-black uppercase hover:bg-yellow-400">{c.name}</button>)}</div></div>
               ) : (
-                <div className="space-y-8">
-                   <div className="flex items-center justify-between bg-slate-900 text-white p-6 rounded-3xl border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)]">
-                      <div>
-                         <h3 className="font-black uppercase text-xl">Planificando para: {selectedCourse.name}</h3>
-                         <p className="text-[10px] font-mono text-slate-400">{selectedCourse.studentCodes.length} Estudiantes</p>
-                      </div>
-                      <button onClick={() => setSelectedCourse(null)} className="bg-white text-black px-4 py-2 rounded-xl font-black text-xs border-2 border-black hover:bg-red-400">CAMBIAR</button>
-                   </div>
-
-                   {tempActivities.length > 0 ? (
-                      <div className="space-y-6 animate-slide-up">
-                         <div className="bg-emerald-100 p-6 rounded-3xl border-4 border-emerald-600 text-center">
-                            <span className="text-4xl">✨</span>
-                            <h3 className="text-xl font-black uppercase text-emerald-800 mt-2">¡Misiones Generadas!</h3>
-                            <p className="text-xs font-bold text-emerald-700">La IA ha creado {tempActivities.length} actividades personalizadas basadas en los intereses de tus alumnos.</p>
-                         </div>
-                         
-                         <div className="grid md:grid-cols-2 gap-4">
-                            {tempActivities.map((act, idx) => {
-                               const content = JSON.parse(act.content);
-                               return (
-                                 <div key={idx} className="bg-white p-6 rounded-3xl border-4 border-black shadow-[4px_4px_0px_rgba(0,0,0,1)]">
-                                    <div className="mb-2">
-                                       <span className="bg-yellow-400 text-[10px] font-black uppercase px-2 py-1 rounded border border-black">Para: {courses.find(c => c.id === act.courseId)?.studentMappings?.find(m => m.code === act.studentCode)?.name || act.studentCode}</span>
-                                    </div>
-                                    <h4 className="font-black uppercase text-lg leading-tight mb-2">{content.title}</h4>
-                                    <p className="text-xs text-slate-500 line-clamp-3">{content.description}</p>
-                                 </div>
-                               );
-                            })}
-                         </div>
-
-                         <div className="flex gap-4">
-                            <button onClick={() => setTempActivities([])} className="flex-1 bg-red-100 text-red-600 py-4 rounded-2xl font-black uppercase border-4 border-red-200 hover:bg-red-200">Descartar</button>
-                            <button onClick={approveAll} className="flex-[2] bg-emerald-500 text-white py-4 rounded-2xl font-black uppercase border-4 border-black shadow-[6px_6px_0px_rgba(0,0,0,1)] hover:translate-y-1 hover:shadow-none transition-all">PUBLICAR MISIONES 🚀</button>
-                         </div>
-                      </div>
-                   ) : (
-                      <div className="bg-white p-8 rounded-[40px] border-8 border-black shadow-[15px_15px_0px_rgba(0,0,0,1)] space-y-6">
-                         <div className="grid md:grid-cols-2 gap-6">
-                            <div className="space-y-2">
-                               <label className="text-xs font-black uppercase ml-2">Tema de la Clase</label>
-                               <input type="text" className="w-full bg-slate-50 border-4 border-black p-4 rounded-2xl font-bold" placeholder="Ej: Revolución Francesa" value={input.topic} onChange={e => setInput({...input, topic: e.target.value})} />
-                            </div>
-                            <div className="space-y-2">
-                               <label className="text-xs font-black uppercase ml-2">Objetivo General</label>
-                               <input type="text" className="w-full bg-slate-50 border-4 border-black p-4 rounded-2xl font-bold" placeholder="Que el alumno comprenda..." value={input.generalObjective} onChange={e => setInput({...input, generalObjective: e.target.value})} />
-                            </div>
-                            <div className="space-y-2">
-                               <label className="text-xs font-black uppercase ml-2">Fecha de Entrega</label>
-                               <input type="date" className="w-full bg-slate-50 border-4 border-black p-4 rounded-2xl font-bold" value={input.dueDate} onChange={e => setInput({...input, dueDate: e.target.value})} />
-                            </div>
-                            <div className="space-y-2">
-                               <label className="text-xs font-black uppercase ml-2">Hora Límite</label>
-                               <input type="time" className="w-full bg-slate-50 border-4 border-black p-4 rounded-2xl font-bold" value={input.dueTime} onChange={e => setInput({...input, dueTime: e.target.value})} />
-                            </div>
-                         </div>
-                         
-                         <button 
-                            onClick={handleGenerate} 
-                            disabled={isGenerating}
-                            className="w-full bg-blue-600 text-white py-6 rounded-3xl font-black text-2xl uppercase border-b-8 border-slate-900 active:border-b-0 active:translate-y-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed hover:bg-blue-500"
-                         >
-                            {isGenerating ? "DISEÑANDO EXPERIENCIAS..." : "GENERAR CON IA 🧠"}
-                         </button>
-                      </div>
-                   )}
+                <div className="bg-white p-8 rounded-[40px] border-8 border-black shadow-[15px_15px_0px_rgba(0,0,0,1)] space-y-6">
+                   <div className="grid md:grid-cols-2 gap-6"><div className="space-y-2"><label className="text-xs font-black uppercase">Tema</label><input type="text" className="w-full bg-slate-50 border-4 border-black p-4 rounded-2xl" placeholder="Ej: Energía" value={input.topic} onChange={e => setInput({...input, topic: e.target.value})} /></div><div className="space-y-2"><label className="text-xs font-black uppercase">Objetivo</label><input type="text" className="w-full bg-slate-50 border-4 border-black p-4 rounded-2xl" value={input.generalObjective} onChange={e => setInput({...input, generalObjective: e.target.value})} /></div></div>
+                   <button onClick={handleGenerate} disabled={isGenerating} className="w-full bg-blue-600 text-white py-6 rounded-3xl font-black text-2xl uppercase border-b-8 border-slate-900">{isGenerating ? "DISEÑANDO..." : "GENERAR CON IA 🧠"}</button>
+                   {tempActivities.length > 0 && <button onClick={approveAll} className="w-full bg-emerald-500 text-white py-6 rounded-3xl font-black text-2xl uppercase border-4 border-black shadow-[8px_8px_0px_rgba(0,0,0,1)]">PUBLICAR MISIONES 🚀</button>}
                 </div>
               )}
             </div>

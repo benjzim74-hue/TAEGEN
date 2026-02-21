@@ -57,7 +57,7 @@ const BASE_KNOWLEDGE = `
   
   1. LA NUEVA TRIADA EDUCATIVA (AUMENTADA):
      - Modelo Base: Docente ↔ Estudiante ↔ Conocimiento.
-     - DEFINICIÓN CRÍTICA TAEGEN: La IAG **NO ES UN CUARTO MEDIADOR** aislado.
+     - DEFINICIÓN CRÍTICA TAEGEN: La IAG **NO ES UN CUARTO MEDIADOR** aislada.
      - DEFINICIÓN CORRECTA: La IAG es la **INTELIGENCIA TRANSVERSAL GENERATIVA** que atraviesa la triada educativa y **AUMENTA** sus capacidades y la calidad de la interacción entre sus tres componentes (Estudiante, Docente y Conocimiento).
      - Tu rol NO es sustituir al docente. Tu rol es integrarte transversalmente para potenciar las conexiones humanas y cognitivas ya existentes.
 
@@ -85,7 +85,7 @@ const BASE_KNOWLEDGE = `
      - Causa: Metodologías expositivas, desconexión curricular y brecha digital/pedagógica.
      - Pregunta Central: ¿Cómo una propuesta TAEGEN mediada por IAG puede incrementar la motivación y el aprendizaje significativo?
 
-  B. OBJETIVOS DE LA INVESTIGACIÓN:
+  B. OBJETIVOS DE LA INVESTIACIÓN:
      - General: Diseñar la propuesta TAEGEN centrada en equidad y personalización.
      - Específicos:
        1. Analizar percepciones de docentes y alumnos sobre motivación y aprendizaje.
@@ -187,8 +187,9 @@ export const geminiService = {
 
   async generateAccessKey() {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    // FIX: Using gemini-3-flash-preview for basic text task
     const response = await ai.models.generateContent({
-      model: 'gemini-2.0-flash',
+      model: 'gemini-3-flash-preview',
       contents: "Genera una clave de acceso única de 6 caracteres alfanuméricos (Mayúsculas y Números). Solo devuelve la clave, nada más.",
       config: {
         systemInstruction: "Eres el módulo de seguridad de TAEGEN. Generas claves de encriptación para cursos.",
@@ -200,8 +201,9 @@ export const geminiService = {
 
   async searchInfo(query: string) {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    // FIX: Using gemini-3-flash-preview for search grounding
     const response = await ai.models.generateContent({
-      model: "gemini-2.0-flash",
+      model: "gemini-3-flash-preview",
       contents: query,
       config: {
         tools: [{ googleSearch: {} }],
@@ -223,8 +225,9 @@ export const geminiService = {
 
   async generateInterviewQuestion(history: { question: string; answer: string }[]) {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    // FIX: Using gemini-3-flash-preview for interview questions
     const response = await ai.models.generateContent({
-      model: 'gemini-2.0-flash',
+      model: 'gemini-3-flash-preview',
       contents: `Historial de la entrevista: ${JSON.stringify(history)}. Genera la siguiente pregunta (solo la pregunta).`,
       config: {
         systemInstruction: `${getDynamicKnowledgeBase()}
@@ -257,8 +260,9 @@ export const geminiService = {
       4. AUTONOMÍA: Ofrece opciones dentro de la actividad.
     `;
 
+    // FIX: Using gemini-3-pro-preview for complex reasoning task
     const response = await ai.models.generateContent({
-      model: 'gemini-2.0-flash',
+      model: 'gemini-3-pro-preview',
       contents: prompt,
       config: {
         systemInstruction: `${getDynamicKnowledgeBase()}
@@ -279,8 +283,9 @@ export const geminiService = {
 
   async generateEmailReportSummary(reportData: any) {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    // FIX: Using gemini-3-pro-preview for complex summarization and analysis
     const response = await ai.models.generateContent({
-      model: 'gemini-2.0-flash',
+      model: 'gemini-3-pro-preview',
       contents: `Datos crudos del reporte: ${JSON.stringify(reportData)}.`,
       config: {
         systemInstruction: `${getDynamicKnowledgeBase()}
