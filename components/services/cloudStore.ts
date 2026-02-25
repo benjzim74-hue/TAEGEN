@@ -1,51 +1,48 @@
 
 // services/cloudStore.ts
-import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
-import { getFirestoreDbOrThrow } from "./firebase";
 
 /**
- * Guardamos TODO el estado de TAEGEN en un solo documento:
- * taegen_state/default
- *
- * Esto es ideal para tesis/prototipo (simple y robusto).
+ * Guardamos TODO el estado de TAEGEN en el servidor local (server.ts)
+ * que actúa como base de datos persistente (db.json).
  */
 
 export type TaegenCloudState = {
   version: number;
-  updatedAt?: unknown;
-  payload: unknown; // acá guardás tu state completo (teachers, courses, etc.)
+  updatedAt?: string;
+  payload: unknown; // teachers, courses, etc.
 };
 
-const COLLECTION = "taegen_state";
-const DOC_ID = "default";
-
 export function cloudIsAvailable(): boolean {
-  try {
-    getFirestoreDbOrThrow();
-    return true;
-  } catch {
-    return false;
-  }
+  return true; // Siempre disponible en modo Full-Stack
 }
 
 export async function saveStateToCloud(payload: unknown) {
-  const db = getFirestoreDbOrThrow();
-  const ref = doc(db, COLLECTION, DOC_ID);
-
-  const data: TaegenCloudState = {
-    version: 1,
-    updatedAt: serverTimestamp(),
-    payload,
-  };
-
-  await setDoc(ref, data, { merge: true });
+  try {
+    await fetch('/api/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch (e) {
+    console.error("Error saving to server:", e);
+  }
 }
 
 export async function loadStateFromCloud(): Promise<TaegenCloudState | null> {
-  const db = getFirestoreDbOrThrow();
-  const ref = doc(db, COLLECTION, DOC_ID);
-  const snap = await getDoc(ref);
-
-  if (!snap.exists()) return null;
-  return snap.data() as TaegenCloudState;
+  try {
+    const res = await fetch('/api/state');
+    if (!res.ok) return null;
+    const data = await res.json();
+    
+    // El servidor devuelve el objeto de estado directo (teachers, courses, etc.)
+    // Adaptamos al formato TaegenCloudState que espera la App
+    return {
+        version: 1,
+        updatedAt: new Date().toISOString(),
+        payload: data
+    };
+  } catch (e) {
+    console.error("Error loading from server:", e);
+    return null;
+  }
 }

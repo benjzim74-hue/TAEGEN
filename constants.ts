@@ -49,6 +49,14 @@ export const INITIAL_TEACHERS: any[] = [
     courseIds: [],
     isActive: true,
     loginCode: 'TCH-DEMO'
+  },
+  {
+    id: 'tea_generated_1',
+    name: 'Docente Generado',
+    role: 'TEACHER',
+    courseIds: [],
+    isActive: true,
+    loginCode: 'TCH-GT4A'
   }
 ];
 

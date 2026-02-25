@@ -1,5 +1,5 @@
 
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, Type, ThinkingLevel } from "@google/genai";
 import { StudentProfile, TeacherInput, ActivityFormat, SystemConfig } from "../../types";
 
 // --- MEMORIA DE CORRECCIONES DEL AUTOR ---
@@ -28,13 +28,17 @@ export const getSystemConfig = (): SystemConfig => {
     return saved ? JSON.parse(saved) : {
       themeMode: 'DEFAULT',
       maintenanceMode: false,
-      globalAnnouncement: ''
+      globalAnnouncement: '',
+      enablePreSurvey: false,
+      enablePostSurvey: false
     };
   } catch (e) {
     return {
       themeMode: 'DEFAULT',
       maintenanceMode: false,
-      globalAnnouncement: ''
+      globalAnnouncement: '',
+      enablePreSurvey: false,
+      enablePostSurvey: false
     };
   }
 };
@@ -48,6 +52,9 @@ const BASE_KNOWLEDGE = `
   IDENTIDAD DEL SISTEMA:
   Eres el motor de inteligencia del modelo TAEGEN (Triada Educativa Aumentada con Inteligencia Artificial Generativa), basado en la Tesis Doctoral de Mgtr. Benjamín David Zimerman (Tech Universidad Tecnológica, 2026).
   
+  ROL OPERATIVO:
+  Eres un Asistente Educativo Inteligente optimizado para el ahorro de recursos y eficiencia operativa. Tu objetivo es ayudar a docentes y alumnos de forma clara y directa.
+
   CONTEXTO DE APLICACIÓN:
   - Nivel: Educación Secundaria, Ciclo Básico (1º a 3º año).
   - Ubicación: Provincia de Corrientes, Argentina (Contextos periurbanos/vulnerables).
@@ -186,24 +193,20 @@ export const geminiService = {
   saveSystemConfig,
 
   async generateAccessKey() {
-    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-    // FIX: Using gemini-3-flash-preview for basic text task
-    const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
-      contents: "Genera una clave de acceso única de 6 caracteres alfanuméricos (Mayúsculas y Números). Solo devuelve la clave, nada más.",
-      config: {
-        systemInstruction: "Eres el módulo de seguridad de TAEGEN. Generas claves de encriptación para cursos.",
-        temperature: 1,
-      }
-    });
-    return response.text.trim().toUpperCase() || "TAEGEN";
+    // OPTIMIZACIÓN: Generación local instantánea para evitar latencia de red
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let result = '';
+    for (let i = 0; i < 6; i++) {
+      result += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return result;
   },
 
   async searchInfo(query: string) {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-    // FIX: Using gemini-3-flash-preview for search grounding
+    // OPTIMIZACIÓN: Usar gemini-flash-latest para máxima velocidad en búsqueda
     const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
+      model: "gemini-flash-latest",
       contents: query,
       config: {
         tools: [{ googleSearch: {} }],
@@ -223,18 +226,27 @@ export const geminiService = {
     return { text, sources };
   },
 
-  async generateInterviewQuestion(history: { question: string; answer: string }[]) {
+  async generateInterviewQuestion(history: { question: string; answer: string }[], knownInterests: string[] = []) {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-    // FIX: Using gemini-3-flash-preview for interview questions
+    
+    // OPTIMIZACIÓN: Contexto reducido para menor latencia
+    const lightContext = `
+      IDENTIDAD: Asistente de Entrevista TAEGEN.
+      OBJETIVO: Descubrir motivadores intrínsecos (SDT) y conocimientos previos (Ausubel).
+      TONO: Amigable, curioso, juvenil (12-15 años).
+      REGLAS:
+      1. Máximo 5 preguntas en total.
+      2. Si ya hay 4 respuestas, haz una pregunta de cierre.
+      3. Preguntas cortas y directas.
+      4. No repitas preguntas.
+    `;
+
+    // OPTIMIZACIÓN: Usar gemini-flash-latest para máxima velocidad en entrevista
     const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
-      contents: `Historial de la entrevista: ${JSON.stringify(history)}. Genera la siguiente pregunta (solo la pregunta).`,
+      model: 'gemini-flash-latest',
+      contents: `Historial: ${JSON.stringify(history)}. Intereses conocidos (si los hay): ${knownInterests.join(', ')}. Genera la siguiente pregunta.`,
       config: {
-        systemInstruction: `${getDynamicKnowledgeBase()}
-        CONTEXTO: Entrevista diagnóstica del Perfil de Estudiante (Fase 1 Metodología).
-        OBJETIVO: Descubrir motivadores intrínsecos, hobbies y conocimientos previos para anclaje (Ausubel).
-        TONO: Amigable, curioso, no interrogatorio policial.
-        REGLA: Máximo 5 preguntas en total. Si ya hay 4 respuestas, haz una pregunta de cierre para confirmar intereses.`,
+        systemInstruction: lightContext,
         temperature: 0.7,
       }
     });
@@ -243,37 +255,67 @@ export const geminiService = {
 
   async generatePersonalizedActivity(
     studentProfile: StudentProfile,
-    teacherInput: TeacherInput
+    teacherInput: TeacherInput,
+    additionalContext?: { text?: string, attachments?: { mimeType: string, data: string }[] },
+    pointsCount: number = 3
   ) {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
     
     // Construcción del Prompt basado en TPACK y SAMR
-    const prompt = `
+    let promptText = `
       DATOS DEL DOCENTE (Objetivos Curriculares): ${JSON.stringify(teacherInput)}
       PERFIL DEL ESTUDIANTE (Intereses/Motivadores): ${JSON.stringify(studentProfile)}
+      CANTIDAD DE PUNTOS REQUERIDOS: ${pointsCount}
       
-      TAREA: Diseña una "Misión de Aprendizaje" personalizada.
+      TAREA: Diseña una "Misión de Aprendizaje" personalizada y estructurada.
+      
+      IMPORTANTE: El estudiante necesita una estructura clara. NO escribas bloques de texto largos.
+      Divide la actividad en ${pointsCount} pasos o "ACTIVIDADES" bien diferenciadas.
+      
       REQUISITOS OBLIGATORIOS (TESIS TAEGEN):
       1. ANCLAJE SIGNIFICATIVO: Usa los intereses del alumno (ej. ${studentProfile.interests.join(', ')}) como vehículo para enseñar el tema "${teacherInput.topic}".
-      2. NIVEL SAMR: La actividad debe ser de MODIFICACIÓN o REDEFINICIÓN. No pidas un simple resumen. Pide crear, simular, diseñar o resolver un problema real.
-      3. CONTEXTO: Sitúa la actividad en un escenario posible para un adolescente en Corrientes, Argentina (si aplica) o en un contexto global relevante.
-      4. AUTONOMÍA: Ofrece opciones dentro de la actividad.
+      2. NIVEL SAMR: La actividad debe ser de MODIFICACIÓN o REDEFINICIÓN.
+      3. ESTRUCTURA DE 3 PASOS (Si son 3 puntos):
+         - ACTIVIDAD 1: Investigación/Exploración (Relacionar el tema con su interés).
+         - ACTIVIDAD 2: Creación/Diseño (Hacer algo práctico).
+         - ACTIVIDAD 3: Reflexión/Difusión (Compartir o explicar lo aprendido).
+      4. CLARIDAD: Lenguaje directo y motivador.
     `;
 
-    // FIX: Using gemini-3-pro-preview for complex reasoning task
+    if (additionalContext?.text) {
+        promptText += `\n\nINFORMACIÓN ADICIONAL DEL DOCENTE (CONTEXTO ESPECÍFICO): ${additionalContext.text}`;
+    }
+
+    const parts: any[] = [{ text: promptText }];
+
+    if (additionalContext?.attachments && additionalContext.attachments.length > 0) {
+        additionalContext.attachments.forEach(att => {
+            const base64Data = att.data.includes('base64,') ? att.data.split('base64,')[1] : att.data;
+            parts.push({
+                inlineData: {
+                    mimeType: att.mimeType,
+                    data: base64Data
+                }
+            });
+        });
+    }
+
+    // OPTIMIZACIÓN: Usar ThinkingLevel.LOW para reducir latencia en tareas complejas
     const response = await ai.models.generateContent({
-      model: 'gemini-3-pro-preview',
-      contents: prompt,
+      model: 'gemini-3.1-pro-preview',
+      contents: { parts },
       config: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         systemInstruction: `${getDynamicKnowledgeBase()}
         Devuelve ÚNICAMENTE un objeto JSON válido con esta estructura:
         {
           "title": "Título épico y motivador de la misión",
-          "description": "Descripción dirigida al alumno, conectando el tema con sus intereses.",
-          "steps": ["Paso 1", "Paso 2", "Paso 3", "Paso 4"],
+          "description": "Introducción narrativa dirigida al alumno.",
+          "activityPoints": ["Consigna 1", "Consigna 2", "Consigna 3", ...],
           "format": "Uno de: 'PROJECT', 'GAMIFIED', 'ESSAY', 'CREATIVE'",
-          "motivationHook": "Una frase corta inspiradora basada en sus gustos (Hook de enganche)."
-        }`,
+          "motivationHook": "Una frase corta inspiradora basada en sus gustos."
+        }
+        Asegúrate de que "activityPoints" tenga exactamente ${pointsCount} elementos.`,
         responseMimeType: 'application/json',
       }
     });
@@ -283,9 +325,9 @@ export const geminiService = {
 
   async generateEmailReportSummary(reportData: any) {
     const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
-    // FIX: Using gemini-3-pro-preview for complex summarization and analysis
+    // FIX: Using gemini-3.1-pro-preview for complex summarization and analysis
     const response = await ai.models.generateContent({
-      model: 'gemini-3-pro-preview',
+      model: 'gemini-3.1-pro-preview',
       contents: `Datos crudos del reporte: ${JSON.stringify(reportData)}.`,
       config: {
         systemInstruction: `${getDynamicKnowledgeBase()}
@@ -301,5 +343,21 @@ export const geminiService = {
       }
     });
     return response.text;
+  },
+
+  async ensureGoogleKey() {
+    if ((window as any).aistudio) {
+        try {
+            const hasKey = await (window as any).aistudio.hasSelectedApiKey();
+            if (!hasKey) {
+                await (window as any).aistudio.openSelectKey();
+            }
+            return true;
+        } catch (e) {
+            console.error("Error checking/selecting key:", e);
+            return false;
+        }
+    }
+    return true; // Fallback if not in AI Studio environment
   }
 };

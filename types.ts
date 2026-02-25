@@ -13,6 +13,9 @@ export interface User {
   courseIds?: string[];
   isActive?: boolean;
   loginCode?: string;
+  // Nuevos campos para Medición de Impacto Docente
+  preSurveyScores?: Record<string, number>;
+  postSurveyScores?: Record<string, number>;
 }
 
 export interface StudentMapping {
@@ -51,6 +54,7 @@ export enum ActivityStatus {
   DRAFT = 'DRAFT',
   PENDING_REVIEW = 'PENDING_REVIEW',
   APPROVED = 'APPROVED',
+  SENT = 'SENT',
   IN_PROGRESS = 'IN_PROGRESS',
   COMPLETED = 'COMPLETED'
 }
@@ -80,6 +84,9 @@ export interface Activity {
   submissionContent?: string;
   submissionFileName?: string;
   submissionTimestamp?: string;
+  // Nuevos campos solicitados
+  deadline?: string; // ISO Date string
+  initialQuestions?: string[]; // 5 puntos iniciales
 }
 
 export interface TeacherInput {
@@ -100,4 +107,6 @@ export interface SystemConfig {
   themeMode: 'DEFAULT' | 'HIGH_CONTRAST';
   maintenanceMode: boolean;
   globalAnnouncement: string;
+  enablePreSurvey: boolean;
+  enablePostSurvey: boolean;
 }

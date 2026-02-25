@@ -18,13 +18,14 @@ const FirebaseConnectPanel: React.FC<Props> = ({ onConnected }) => {
   const saved = loadFirebaseConfigFromLocalStorage();
 
   const [cfg, setCfg] = useState<FirebaseWebConfig>({
-    apiKey: saved?.apiKey || "",
-    authDomain: saved?.authDomain || "",
-    projectId: saved?.projectId || "",
-    storageBucket: saved?.storageBucket || "",
-    messagingSenderId: saved?.messagingSenderId || "",
-    appId: saved?.appId || "",
-    measurementId: saved?.measurementId || "",
+  
+  apiKey: "AIzaSyDG9xKL3T6etYPsp9aOTJwVT5pQFdgc1do",
+  authDomain: "taegen-web.firebaseapp.com",
+  projectId: "taegen-web",
+  storageBucket: "taegen-web.firebasestorage.app",
+  messagingSenderId: "454869448459",
+  appId: "1:454869448459:web:0a82d5e66da23322b5940e",
+  measurementId: "G-L4FNQDHLNZ"
   });
 
   const check = useMemo(() => validateFirebaseConfig(cfg), [cfg]);

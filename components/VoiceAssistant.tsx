@@ -41,14 +41,14 @@ const updateThesisConceptTool: FunctionDeclaration = {
 
 const updateSystemConfigTool: FunctionDeclaration = {
   name: 'update_system_config',
-  description: 'MODIFICAR LA CONFIGURACIÓN GLOBAL DE LA APLICACIÓN. Cambia temas visuales, activa modos de mantenimiento o establece anuncios globales.',
+  description: 'MODIFICAR LA CONFIGURACIÓN GLOBAL DE LA APLICACIÓN. Cambia temas visuales, activa modos de mantenimiento, establece anuncios globales o habilita/deshabilita encuestas.',
   parameters: {
     type: Type.OBJECT,
     properties: {
       settingKey: {
         type: Type.STRING,
-        enum: ['themeMode', 'maintenanceMode', 'globalAnnouncement'],
-        description: 'El ajuste a cambiar: "themeMode" (Visual), "maintenanceMode" (Bloqueo), "globalAnnouncement" (Mensaje marquesina).',
+        enum: ['themeMode', 'maintenanceMode', 'globalAnnouncement', 'enablePreSurvey', 'enablePostSurvey'],
+        description: 'El ajuste a cambiar: "themeMode", "maintenanceMode", "globalAnnouncement", "enablePreSurvey" (Antes de TAEGEN), "enablePostSurvey" (Después de TAEGEN).',
       },
       stringValue: {
         type: Type.STRING,
@@ -56,7 +56,7 @@ const updateSystemConfigTool: FunctionDeclaration = {
       },
       boolValue: {
         type: Type.BOOLEAN,
-        description: 'Valor true/false para maintenanceMode.',
+        description: 'Valor true/false para maintenanceMode, enablePreSurvey o enablePostSurvey.',
       }
     },
     required: ['settingKey'],
@@ -175,6 +175,8 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
              - "Cambiar a modo alto contraste" o "tema oscuro" -> usa themeMode='HIGH_CONTRAST'.
              - "Activar modo mantenimiento" -> usa maintenanceMode=true.
              - "Poner un anuncio global que diga..." -> usa globalAnnouncement='texto'.
+             - "Habilitar encuesta inicial" -> usa enablePreSurvey=true.
+             - "Habilitar encuesta final" -> usa enablePostSurvey=true.
           
           INSTRUCCIÓN INICIAL:
           Saluda formalmente: "Bienvenido al núcleo de TAEGEN, Organizador Zimerman. Tengo acceso a la configuración global de la App y a la Tesis. ¿Qué desea modificar hoy?"
@@ -278,6 +280,8 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
                     if (args.settingKey === 'themeMode') newConfig.themeMode = args.stringValue;
                     if (args.settingKey === 'maintenanceMode') newConfig.maintenanceMode = args.boolValue;
                     if (args.settingKey === 'globalAnnouncement') newConfig.globalAnnouncement = args.stringValue;
+                    if (args.settingKey === 'enablePreSurvey') newConfig.enablePreSurvey = args.boolValue;
+                    if (args.settingKey === 'enablePostSurvey') newConfig.enablePostSurvey = args.boolValue;
 
                     geminiService.saveSystemConfig(newConfig);
                     if (onConfigUpdate) onConfigUpdate(newConfig);
@@ -478,4 +482,4 @@ const VoiceAssistant: React.FC<VoiceAssistantProps> = ({ onClose, systemInstruct
   );
 };
 
-export default VoiceAssistant;
+export default React.memo(VoiceAssistant);
