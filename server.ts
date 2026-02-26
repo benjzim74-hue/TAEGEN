@@ -28,6 +28,67 @@ async function startServer() {
     res.json(globalState);
   });
 
+  app.post("/api/login", (req, res) => {
+    const { code, role } = req.body;
+    
+    if (!code) return res.status(400).json({ error: "Código requerido" });
+
+    // 1. ADMIN LOGIN
+    if (role === 'ADMIN') {
+        if (code === 'TDBDZ26' || code === 'ETPF26') {
+            return res.json({ 
+                success: true, 
+                user: { id: 'admin-main', name: 'Organizador TAEGEN', role: 'ADMIN' } 
+            });
+        }
+        return res.status(401).json({ error: "Código de Organizador incorrecto" });
+    }
+
+    // 2. TEACHER LOGIN
+    if (role === 'TEACHER') {
+        const teacher = globalState.teachers?.find((t: any) => t.loginCode === code && t.isActive !== false);
+        if (teacher) {
+            return res.json({ success: true, user: teacher });
+        }
+        return res.status(401).json({ error: "Código de Docente no válido o inactivo" });
+    }
+
+    // 3. STUDENT LOGIN
+    if (role === 'STUDENT') {
+        // Buscar el código en todos los cursos
+        let foundStudent = null;
+        let foundCourse = null;
+
+        if (globalState.courses) {
+            for (const course of globalState.courses) {
+                if (course.studentMappings) {
+                    const mapping = course.studentMappings.find((m: any) => m.code === code);
+                    if (mapping) {
+                        foundStudent = mapping;
+                        foundCourse = course;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (foundStudent) {
+            return res.json({ 
+                success: true, 
+                user: { 
+                    id: foundStudent.code, 
+                    name: foundStudent.name, 
+                    role: 'STUDENT',
+                    courseId: foundCourse.id 
+                } 
+            });
+        }
+        return res.status(401).json({ error: "Código de Alumno no encontrado" });
+    }
+
+    return res.status(400).json({ error: "Rol no válido" });
+  });
+
   app.post("/api/state", (req, res) => {
     const newState = req.body;
     

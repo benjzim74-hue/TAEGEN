@@ -286,45 +286,89 @@ const App: React.FC = () => {
     }));
   };
 
-  const validateAdminLogin = () => {
+  const validateAdminLogin = async () => {
     setLoginError('');
-    if (adminCode === 'TDBDZ26' || adminCode === 'ETPF26') {
-      setCurrentUser({ id: 'admin-main', name: 'Organizador TAEGEN', role: UserRole.ADMIN });
-      setIsLoggedIn(true);
-    } else {
-      setLoginError('Código Incorrecto.');
+    try {
+        const res = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: adminCode, role: 'ADMIN' })
+        });
+        const data = await res.json();
+        
+        if (data.success) {
+            setCurrentUser(data.user);
+            setIsLoggedIn(true);
+        } else {
+            setLoginError(data.error || 'Error de autenticación');
+        }
+    } catch (e) {
+        // Fallback local si falla la red
+        if (adminCode === 'TDBDZ26' || adminCode === 'ETPF26') {
+             setCurrentUser({ id: 'admin-main', name: 'Organizador TAEGEN', role: UserRole.ADMIN });
+             setIsLoggedIn(true);
+        } else {
+             setLoginError('Error de conexión con el servidor de autenticación.');
+        }
     }
   };
 
-  const validateTeacherLogin = () => {
+  const validateTeacherLogin = async () => {
     setLoginError('');
     const code = teacherCode.trim().toUpperCase();
-    const found = teachers.find(t => t.isActive && t.loginCode === code);
-    if (found) {
-      setCurrentUser(found);
-      setIsLoggedIn(true);
-    } else {
-      setLoginError('Código docente no válido.');
+    
+    try {
+        const res = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code, role: 'TEACHER' })
+        });
+        const data = await res.json();
+
+        if (data.success) {
+            setCurrentUser(data.user);
+            setIsLoggedIn(true);
+        } else {
+            setLoginError(data.error || 'Código docente no válido.');
+        }
+    } catch (e) {
+        setLoginError('Error de conexión. Intente nuevamente.');
     }
   };
 
-  const validateStudentLogin = () => {
+  const validateStudentLogin = async () => {
     setLoginError('');
     const code = studentCode.trim().toUpperCase();
     
-    // Acceso Demo STU-DEMO (o legacy STU-10PF)
+    // Acceso Demo Local
     if (code === 'STU-10PF' || code === 'STU-DEMO') {
       setCurrentUser({ id: code, name: 'Estudiante Demo', role: UserRole.STUDENT });
       setIsLoggedIn(true);
       return;
     }
 
-    const isValid = courses.some(c => c.studentCodes.includes(code));
-    if (isValid) {
-      setCurrentUser({ id: code, name: 'Estudiante', role: UserRole.STUDENT });
-      setIsLoggedIn(true);
-    } else {
-      setLoginError('Código no reconocido.');
+    try {
+        const res = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code, role: 'STUDENT' })
+        });
+        const data = await res.json();
+
+        if (data.success) {
+            const studentUser: User = {
+                id: data.user.id,
+                name: data.user.name || 'Estudiante',
+                role: UserRole.STUDENT,
+                courseIds: [data.user.courseId]
+            };
+            setCurrentUser(studentUser);
+            setIsLoggedIn(true);
+        } else {
+            setLoginError(data.error || 'Código de alumno no encontrado.');
+        }
+    } catch (e) {
+        setLoginError('Error de conexión. Verifique su internet.');
     }
   };
 
